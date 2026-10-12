@@ -3151,6 +3151,23 @@ class EMConfig {
     @Cfg("Enable further minimization actions during minimization phase.")
     var enableAdvancedMinimization = false
 
+    @Experimental
+    @DependsOnTrueFor("enableAdvancedMinimization")
+    @Cfg("Strategy to apply when removing main actions during the advanced minimization.")
+    var advancedMinimizationStrategy = AdvancedMinimizationStrategy.ONE_AT_A_TIME
+
+    enum class AdvancedMinimizationStrategy {
+        /**
+         * remove one main action at a time considering every feasible combination it produces
+         */
+        ONE_AT_A_TIME,
+
+        /**
+         * apply the adaptive delta-debugging minimization algorithm for main actions removal
+         */
+        ADAPTIVE_DDMIN
+    }
+
     @FilePath(true,false)
     @Regex("(.*jacoco.*\\.jar)|(^$)")
     @Cfg("Path on filesystem of where JaCoCo Agent jar file is located." +
