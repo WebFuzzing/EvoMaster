@@ -3,7 +3,7 @@ package org.evomaster.core.search.impact
 import org.evomaster.core.TestUtils
 import org.evomaster.core.database.dynamodb.DynamoDbAction
 import org.evomaster.core.database.dynamodb.DynamoDbAttributeGene
-import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbScalarTypeDto
+import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbValueTypeDto
 import org.evomaster.core.database.mongo.MongoDbAction
 import org.evomaster.core.database.redis.RedisDbAction
 import org.evomaster.core.database.redis.RedisSetAction
@@ -160,8 +160,8 @@ class InitializationAbsolutePositionsTest {
     @ParameterizedTest
     @ValueSource(booleans = [false, true])
     fun testRemoveInitializationImpactsSupportsGenericActionsAndEmptyList(abstract: Boolean) {
-        val ddb1 = DynamoDbAction("WorldCupPlayers", listOf(DynamoDbAttributeGene("country", DynamoDbScalarTypeDto.STRING, StringGene("country", "Argentina"))))
-        val ddb2 = DynamoDbAction("WorldCupPlayers", listOf(DynamoDbAttributeGene("country", DynamoDbScalarTypeDto.STRING, StringGene("country", "Brazil"))))
+        val ddb1 = DynamoDbAction("WorldCupPlayers", listOf(DynamoDbAttributeGene("country", DynamoDbValueTypeDto.STRING, StringGene("country", "Argentina"))))
+        val ddb2 = DynamoDbAction("WorldCupPlayers", listOf(DynamoDbAttributeGene("country", DynamoDbValueTypeDto.STRING, StringGene("country", "Brazil"))))
         val rest = RestResourceCalls(actions = listOf(TestUtils.generateFakeQueryRestAction("get-world-cup-players", "/world-cup/players")), sqlActions = mutableListOf())
         val individual = RestIndividual(
             sampleType = SampleType.RANDOM,
