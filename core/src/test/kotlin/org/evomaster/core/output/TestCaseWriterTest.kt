@@ -20,8 +20,8 @@ import org.evomaster.core.problem.rest.data.*
 import org.evomaster.core.problem.rest.param.BodyParam
 import org.evomaster.core.problem.rest.param.PartMeta
 import org.evomaster.core.problem.rest.param.MinimalFiles
-import org.evomaster.client.java.instrumentation.shared.StringSpecialization
-import org.evomaster.client.java.instrumentation.shared.StringSpecializationInfo
+import org.evomaster.core.problem.rest.builder.RestGeneSpecialNames
+import org.evomaster.core.search.gene.wrapper.ChoiceGene
 import org.evomaster.core.problem.rest.param.PathParam
 import org.evomaster.core.search.EvaluatedIndividual
 import org.evomaster.core.search.FitnessValue
@@ -1961,7 +1961,8 @@ public void test() throws Exception {
 
     @Test
     fun testMultipartBinaryFileIsWrittenAsBytes() {
-        val file = StringGene("file")
+        val png = MinimalFiles.files[MinimalFiles.PNG]!!
+        val file = ChoiceGene("file", listOf(EnumGene(RestGeneSpecialNames.MINIMAL_FILES.name, listOf(png)), StringGene("file")))
         val typeGene = EnumGene("contentType", listOf("multipart/form-data"))
         val bodyParam = BodyParam(ObjectGene("body", listOf(file)), typeGene, null, mapOf("file" to PartMeta(isFile = true)))
 
@@ -1970,10 +1971,7 @@ public void test() throws Exception {
         TestUtils.doInitializeIndividualForTesting(individual, Randomness().apply { updateSeed(42L) })
 
         //set after initialization, which randomizes the values
-        val png = MinimalFiles.files[MinimalFiles.PNG]!!
-        file.addSpecializations("", listOf(StringSpecializationInfo(StringSpecialization.CONSTANT, png)),
-            Randomness(), updateGlobalInfo = false, enableConstraintHandling = false)
-        file.selectedSpecialization = 0
+        file.selectActiveGene(0)
         bodyParam.contentTypeGene.index = bodyParam.contentTypeGene.values.indexOf("multipart/form-data")
 
         val result = RestCallResult(action.getLocalId()).apply { setStatusCode(200) }

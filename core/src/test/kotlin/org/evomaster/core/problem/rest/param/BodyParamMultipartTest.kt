@@ -1,8 +1,9 @@
 package org.evomaster.core.problem.rest.param
 
-import org.evomaster.client.java.instrumentation.shared.StringSpecialization
-import org.evomaster.client.java.instrumentation.shared.StringSpecializationInfo
 import org.evomaster.core.output.OutputFormat
+import org.evomaster.core.problem.rest.builder.RestGeneSpecialNames
+import org.evomaster.core.search.gene.Gene
+import org.evomaster.core.search.gene.wrapper.ChoiceGene
 import org.evomaster.core.problem.util.HttpWsUtil
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.collection.ArrayGene
@@ -12,7 +13,6 @@ import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.gene.utils.GeneUtils
 import org.evomaster.core.search.gene.wrapper.OptionalGene
 import org.junit.jupiter.api.Assertions.*
-import org.evomaster.core.search.service.Randomness
 import org.junit.jupiter.api.Test
 import java.nio.charset.StandardCharsets
 
@@ -334,14 +334,11 @@ class BodyParamMultipartTest {
         assertTrue(render(b).startsWith("--${BodyParam.DEFAULT_BOUNDARY}2$CRLF"))
     }
 
-    private fun fileWithMinimalFile(name: String, contentType: String): StringGene {
-        val g = str(name, "aK3zR0fq")
-        val specs = MinimalFiles.files.values.map { StringSpecializationInfo(StringSpecialization.CONSTANT, it) }
-        g.addSpecializations("", specs, Randomness(), updateGlobalInfo = false, enableConstraintHandling = false)
-        val enum = g.specializationGenes[0] as EnumGene<String>
-        enum.index = enum.values.indexOf(MinimalFiles.files[contentType])
-        g.selectedSpecialization = 0
-        return g
+    //as built for a file part: a choice between the minimal files and a random string
+    private fun fileWithMinimalFile(name: String, contentType: String): Gene {
+        val files = EnumGene(RestGeneSpecialNames.MINIMAL_FILES.name, MinimalFiles.files.values.toList())
+        files.index = files.values.indexOf(MinimalFiles.files[contentType])
+        return ChoiceGene(name, listOf(files, str(name, "aK3zR0fq")), 0)
     }
 
     private fun bytes(b: BodyParam) = render(b).toByteArray(StandardCharsets.ISO_8859_1)

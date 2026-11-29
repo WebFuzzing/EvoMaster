@@ -10,5 +10,9 @@ enum class RestGeneSpecialNames {
      * Name representing a "default" entry value, as declared in OpenAPI schema
      */
     DEFAULT,
+    /**
+     * Name given to enum genes with the minimal valid files of a multipart file part
+     */
+    MINIMAL_FILES,
     CONTENT_TYPE
 }

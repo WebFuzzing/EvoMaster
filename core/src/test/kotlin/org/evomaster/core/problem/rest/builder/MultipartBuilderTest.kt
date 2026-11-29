@@ -15,6 +15,7 @@ import org.evomaster.core.search.gene.collection.ArrayGene
 import org.evomaster.core.search.gene.collection.EnumGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.gene.wrapper.OptionalGene
+import org.evomaster.core.search.gene.wrapper.ChoiceGene
 import org.evomaster.core.search.gene.utils.GeneUtils
 import org.evomaster.core.search.service.Randomness
 import org.junit.jupiter.api.Assertions.*
@@ -83,7 +84,7 @@ class MultipartBuilderTest {
                   description: ok
         """.trimIndent()
 
-    private fun buildBody(flag: Boolean, path: String = "/api/documents"): BodyParam {
+    private fun buildBody(flag: Boolean, path: String = "/api/documents", probUseExamples: Double = 0.0): BodyParam {
         val swagger = OpenAPIParser().readContents(schemaText, null, null).openAPI
         val actions: MutableMap<String, Action> = mutableMapOf()
         RestActionBuilderV3.addActionsFromSwagger(
@@ -91,7 +92,8 @@ class MultipartBuilderTest {
             actions,
             options = RestActionBuilderV3.Options(
                 enableConstraintHandling = false,
-                enableMultipartFormDataSupport = flag
+                enableMultipartFormDataSupport = flag,
+                probUseExamples = probUseExamples
             )
         )
         val action = actions["POST:$path"]
@@ -218,26 +220,37 @@ class MultipartBuilderTest {
         assertEquals(2, Regex("Content-Type: image/jpeg").findAll(out).count(), out)
     }
 
-    private fun minimalFilesOf(g: Gene?): List<String> =
-        ((g as StringGene).specializationGenes.firstOrNull() as EnumGene<*>?)?.values?.map { it.toString() } ?: listOf()
+    //the choice is between the minimal files and the original random string
+    private fun minimalFilesOf(g: Gene): List<String> {
+        val choice: ChoiceGene<*> = g.getWrappedGene(ChoiceGene::class.java) ?: return listOf()
+        val options = choice.getViewOfChildren()
+        assertTrue(options[1] is StringGene)
+        return (options[0] as EnumGene<*>).values.map { it.toString() }
+    }
 
     @Test
     fun testFilePartsGetTheMinimalFilesOfTheirContentType() {
-        val obj = buildBody(flag = true).primaryGene().getWrappedGene(ObjectGene::class.java)!!
-        val field = { n: String -> obj.fixedFields.first { it.name == n }.getLeafGene() }
+        val obj = buildBody(flag = true, probUseExamples = 0.2).primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        val field = { n: String -> obj.fixedFields.first { it.name == n } }
 
         assertEquals(listOf(MinimalFiles.files[MinimalFiles.PNG]), minimalFilesOf(field("file")))
         assertTrue(minimalFilesOf(field("title")).isEmpty())
 
         //for arrays, on the template used to create new elements
-        val albums = buildBody(flag = true, path = "/api/albums").primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        val albums = buildBody(flag = true, path = "/api/albums", probUseExamples = 0.2).primaryGene().getWrappedGene(ObjectGene::class.java)!!
         val attachments = albums.fixedFields.first { it.name == "attachments" }.getLeafGene() as ArrayGene<*>
-        assertEquals(listOf(MinimalFiles.files[MinimalFiles.JPEG]), minimalFilesOf(attachments.template.getLeafGene()))
+        assertEquals(listOf(MinimalFiles.files[MinimalFiles.JPEG]), minimalFilesOf(attachments.template))
     }
 
     @Test
     fun testFlagOffAddsNoMinimalFiles() {
-        val obj = buildBody(flag = false).primaryGene().getWrappedGene(ObjectGene::class.java)!!
-        assertTrue(minimalFilesOf(obj.fixedFields.first { it.name == "file" }.getLeafGene()).isEmpty())
+        val obj = buildBody(flag = false, probUseExamples = 0.2).primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        assertTrue(minimalFilesOf(obj.fixedFields.first { it.name == "file" }).isEmpty())
+    }
+
+    @Test
+    fun testNoMinimalFilesWhenExamplesAreDisabled() {
+        val obj = buildBody(flag = true, probUseExamples = 0.0).primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        assertTrue(minimalFilesOf(obj.fixedFields.first { it.name == "file" }).isEmpty())
     }
 }

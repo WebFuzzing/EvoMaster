@@ -18,8 +18,6 @@ import io.swagger.v3.oas.models.responses.ApiResponse
 import org.evomaster.client.java.instrumentation.shared.ClassToSchemaUtils.OPENAPI_COMPONENT_NAME
 import org.evomaster.client.java.instrumentation.shared.ClassToSchemaUtils.OPENAPI_SCHEMA_NAME
 import org.evomaster.client.java.instrumentation.shared.TaintInputName
-import org.evomaster.client.java.instrumentation.shared.StringSpecialization
-import org.evomaster.client.java.instrumentation.shared.StringSpecializationInfo
 import org.evomaster.core.EMConfig
 import org.evomaster.core.Lazy
 import org.evomaster.core.StaticCounter
@@ -61,7 +59,6 @@ import org.evomaster.core.search.gene.uri.UriGene
 import org.evomaster.core.search.gene.uri.UrlHttpGene
 import org.evomaster.core.search.gene.utils.GeneUtils
 import org.evomaster.core.search.gene.wrapper.NullableGene
-import org.evomaster.core.search.service.Randomness
 import org.evomaster.core.utils.StringUtils
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -876,7 +873,7 @@ object RestActionBuilderV3 {
         }
 
         if (multipartParts.isNotEmpty()) {
-            addMinimalFiles(gene, bodies, multipartParts)
+            gene = withMinimalFiles(gene, bodies, multipartParts, options)
         }
 
         val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts)
@@ -931,35 +928,53 @@ object RestActionBuilderV3 {
     }
 
     /**
-     * Minimal valid files are added as specializations of the gene of each file part,
-     * so the search can send a file that passes content checks (eg magic bytes), or keep a random string.
+     * Each file part gets a choice, as for schema examples: one of the minimal valid files of its content type,
+     * which passes content checks (eg magic bytes), or a random string.
      */
-    private fun addMinimalFiles(gene: Gene, bodies: Map<String, MediaType>, parts: Map<String, PartMeta>) {
+    private fun withMinimalFiles(gene: Gene, bodies: Map<String, MediaType>, parts: Map<String, PartMeta>, options: Options): Gene {
 
-        val obj = gene.getWrappedGene(ObjectGene::class.java) ?: return
+        val obj = gene.getWrappedGene(ObjectGene::class.java) ?: return gene
+        //only plain objects are rebuilt, as for the schema of a multipart body
+        if (options.probUseExamples <= 0 || obj::class != ObjectGene::class
+            || obj.template != null || obj.additionalFields != null) {
+            return gene
+        }
+
         val encoding = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value?.encoding
-        val randomness = Randomness()
 
-        parts.filter { it.value.isFile }.forEach { (name, _) ->
-            val declared = encoding?.get(name)?.contentType
+        val fields = obj.fixedFields.map { field ->
+            if (parts[field.name]?.isFile != true) {
+                return@map field
+            }
+            val declared = encoding?.get(field.name)?.contentType
                 ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?: listOf()
-            val specs = MinimalFiles.forContentTypes(declared)
-                .map { StringSpecializationInfo(StringSpecialization.CONSTANT, it) }
-            if (specs.isEmpty()) {
-                return@forEach
-            }
-
-            val leaf = obj.fixedFields.find { it.name == name }?.getLeafGene() ?: return@forEach
-            val strings = if (leaf is ArrayGene<*>) {
-                listOf(leaf.template.getLeafGene()) + leaf.getViewOfElements().map { it.getLeafGene() }
-            } else {
-                listOf(leaf)
-            }
-            strings.filterIsInstance<StringGene>().forEach {
-                it.addSpecializations("", specs, randomness, updateGlobalInfo = false, enableConstraintHandling = false)
-            }
+            val files = MinimalFiles.forContentTypes(declared)
+            if (files.isEmpty()) field else withMinimalFiles(field, files, options.probUseExamples)
         }
+
+        val rebuilt = ObjectGene(obj.name, fields, obj.refType, obj.isFixed, null, null)
+        return when (gene) {
+            obj -> rebuilt
+            is OptionalGene -> OptionalGene(gene.name, rebuilt, gene.isActive, gene.requestSelection, gene.searchPercentageActive)
+            else -> gene
+        }
+    }
+
+    private fun withMinimalFiles(gene: Gene, files: List<String>, probability: Double): Gene = when (gene) {
+        is StringGene -> ChoiceGene(
+            gene.name,
+            listOf(EnumGene(RestGeneSpecialNames.MINIMAL_FILES.name, files), gene),
+            0,
+            listOf(probability, 1 - probability)
+        )
+        is OptionalGene -> OptionalGene(gene.name, withMinimalFiles(gene.gene, files, probability),
+            gene.isActive, gene.requestSelection, gene.searchPercentageActive)
+        is NullableGene -> NullableGene(gene.name, withMinimalFiles(gene.gene, files, probability), gene.isActive, gene.nullLabel)
+        //for arrays, on the template used to create the elements
+        is ArrayGene<*> -> if (gene.getViewOfElements().isNotEmpty()) gene
+            else ArrayGene(gene.name, withMinimalFiles(gene.template, files, probability), gene.uniqueElements, gene.maxSize, gene.minSize)
+        else -> gene
     }
 
     //encoding contentType can be a comma-separated list, take the first
