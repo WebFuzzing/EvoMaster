@@ -348,10 +348,8 @@ abstract class TestCaseWriter {
                 .forEach {
                     val cat = it.category
                     val context = if(it.context != null) " ${it.context}" else ""
-                    lines.addSingleCommentLine("Fault${cat.code}. ${cat.descriptiveName}.$context")
-                    if(it.localMessage != null){
-                        lines.append(" ${it.localMessage}")
-                    }
+                    val message = if (it.localMessage != null) " ${it.localMessage}" else ""
+                    lines.addSingleCommentLine("Fault${cat.code}. ${cat.descriptiveName}.$context$message")
                 }
         }
 
@@ -506,10 +504,8 @@ abstract class TestCaseWriter {
         // do nothing
     }
 
-    /**
-     * provide flaky info in a single-line comment
-     */
-    fun flakyInfo(category : String?, value : String, flaky : String) = "Flaky${if (category == null) "" else " $category"}: ${value.replace(
-        System.lineSeparator(), "")} vs. ${flaky.replace(System.lineSeparator(),"")}"
+    /** Formats a flaky observation for the single-line comment writer. */
+    fun flakyInfo(category : String?, value : String, flaky : String) =
+        "Flaky${if (category == null) "" else " $category"}: $value vs. $flaky"
 
 }
