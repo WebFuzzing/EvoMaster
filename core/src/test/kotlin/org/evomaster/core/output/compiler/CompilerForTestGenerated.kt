@@ -58,7 +58,7 @@ object CompilerForTestGenerated{
          */
 
         when(format){
-            OutputFormat.KOTLIN_JUNIT_5 -> compileKotlin(source, destination)
+            OutputFormat.KOTLIN_JUNIT_4, OutputFormat.KOTLIN_JUNIT_5 -> compileKotlin(source, destination)
             else -> throw IllegalStateException("Format $format not supported yet for compilation checks")
         }
     }

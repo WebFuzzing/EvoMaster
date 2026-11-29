@@ -291,9 +291,32 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
             }
         }
 
+        val elc = call.auth.endpointCallLogin
+        val headerParameters = call.parameters.filterIsInstance<HeaderParam>()
+            .filter { !prechosenAuthHeaders.contains(it.name) }
+            .filter { elc?.token == null || !(it.name.equals(elc.token.sendName, true)) }
+            .filter { it.isInUse() }
+
+        // Jersey joins same-name headers case-insensitively with a comma. RestAssured
+        // can instead overwrite an earlier .header call. Preserve the searched values
+        // and their order: schema headers first, then fixed authentication headers.
+        val jvmHeaders = (headerParameters.map { it.name to it.getRawValue() }
+                + call.auth.headers.map { it.name to it.value }).groupBy { it.first.lowercase() }
+        val emittedJvmHeaders = mutableSetOf<String>()
+        fun jvmHeaderValue(name: String): String? {
+            val key = name.lowercase()
+            if (!emittedJvmHeaders.add(key)) return null
+            val value = jvmHeaders.getValue(key).joinToString(",") { it.second }
+            return GeneUtils.applyEscapes(value, GeneUtils.EscapeMode.BODY, format)
+        }
+
         //headers in specified auth info
         call.auth.headers.forEach {
-            if (format.isPython()) {
+            if (format.isJavaOrKotlin()) {
+                jvmHeaderValue(it.name)?.let { value ->
+                    lines.add(".$set(\"${it.name}\", \"$value\") // ${call.auth.name}")
+                }
+            } else if (format.isPython()) {
                 lines.add("headers[\"${it.name}\"] = \"${it.value}\"")
             } else if (format.isPlaywright()) {
                 lines.add("'${it.name}': '${it.value}', // ${call.auth.name}")
@@ -302,17 +325,14 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
             }
         }
 
-        val elc = call.auth.endpointCallLogin
-
         //headers from schema
-        call.parameters.filterIsInstance<HeaderParam>()
-            .filter { !prechosenAuthHeaders.contains(it.name) }
-            .filter { elc?.token == null || !(it.name.equals(elc.token.sendName, true)) }
-            .filter { it.isInUse() }
+        headerParameters
             .forEach {
                 val x = it.getRawValue()
                 val escapedHeader = GeneUtils.applyEscapes(x, GeneUtils.EscapeMode.BODY, format)
-                if (format.isPython()) {
+                if (format.isJavaOrKotlin()) {
+                    jvmHeaderValue(it.name)?.let { value -> lines.add(".$set(\"${it.name}\", \"$value\")") }
+                } else if (format.isPython()) {
                     lines.add("headers[\"${it.name}\"] = \"${escapedHeader}\"")
                 } else if (format.isPlaywright()) {
                         lines.add("'${it.name}': '${escapedHeader}',")
