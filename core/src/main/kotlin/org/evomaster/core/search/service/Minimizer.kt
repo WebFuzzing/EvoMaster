@@ -79,9 +79,19 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
      * "EvoSuite: On The Challenges of Test Case Generation in the Real World"
      */
     private fun minimizeMainActionsPerCoveredTargetInArchive() {
+        minimizeMainActionsListIntoSingleMainAction()
+        if (config.enableAdvancedMinimization) {
+            minimizeMainActionsListIntoMultipleMainActions()
+        }
+    }
 
-        if(hasPhaseTimedOut()){
-           return
+    /**
+     * Minimizes every individual's main actions list into a list with one main action. This reduction can be achieved
+     * if a test case has independent main actions.
+     */
+    private fun minimizeMainActionsListIntoSingleMainAction() {
+        if (hasPhaseTimedOut()) {
+            return
         }
 
         recomputeArchiveWithFullCoverageInfo()
@@ -91,7 +101,7 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
                 it.size() > 1
             } //can't minimize below 1
 
-        if(current.isEmpty()){
+        if (current.isEmpty()) {
             LoggingUtil.getInfoLogger().info("No test to minimize")
             return
         }
@@ -101,57 +111,27 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
         val n = current.size
         var k = 0;
 
-        if(config.showProgress){
+        if (config.showProgress) {
             println()
-            printProgress(k,n)
+            printProgress(k, n)
         }
 
-        val mainActionsListMinimizer: MainActionsListMinimizer<T>? = if (config.enableAdvancedMinimization) {
-            val isAddedToTheArchive = { ind: T ->
-                fitness.computeWholeAchievedCoverageForPostProcessing(ind)?.run {
-                    archive.addIfNeeded(this)
-                } ?: false
-            }
-            when (config.advancedMinimizationStrategy) {
-                EMConfig.AdvancedMinimizationStrategy.ONE_AT_A_TIME -> OneAtATimeMainActionsListMinimizer(
-                    isAddedToTheArchive
-                )
+        current.forEach {
 
-                EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DDMIN -> AdaptiveDeltaDebuggingMainActionsListMinimizer(
-                    isAddedToTheArchive
-                )
-            }
-        } else {
-            null
-        }
-
-        current.forEach{
-
-            if(hasPhaseTimedOut()){
+            if (hasPhaseTimedOut()) {
                 return
             }
 
             k++
 
-            if(it !is GuiIndividual) { //doesn't make sense for GUI sequences, as strongly dependent
+            if (it !is GuiIndividual) { //doesn't make sense for GUI sequences, as strongly dependent
                 val singles = splitIntoSingleCalls(it)
                 singles.forEach { s ->
                     fitness.computeWholeAchievedCoverageForPostProcessing(s)?.run { archive.addIfNeeded(this) }
                 }
             }
 
-            /*
-                Above works well if each action is independent.
-                To handle cases in which there is need of more than 1 action together, we need to remove each
-                action one at a time, and see if there is any improvement. For example, having size N,
-                remove from 0 to N, one at a time. If any of those is successful (ie addIfNeeded returns true), then
-                re-apply recursively to all the successful copies with length N-1.
-             */
-            if (config.enableAdvancedMinimization) {
-                mainActionsListMinimizer?.minimize(it)
-            }
-
-            printProgress(k,n)
+            printProgress(k, n)
         }
     }
 
@@ -198,6 +178,71 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
 
         if(ind is RestIndividual){
             ind.removeAllLinks()
+        }
+    }
+
+    /**
+     * Reduces every individual's main actions list into a list with more than one main action.
+     *
+     * [minimizeMainActionsListIntoSingleMainAction] works well if each action is independent. However, there are cases
+     * where more than one main action is needed. This minimization is applied on those individuals that couldn't be
+     * reduced to a single main action, i.e. that have dependent main actions.
+     *
+     * This reduction is only done when [EMConfig.enableAdvancedMinimization] is true.
+     */
+    private fun minimizeMainActionsListIntoMultipleMainActions() {
+
+        if (hasPhaseTimedOut()) {
+            return
+        }
+
+        val current = archive.getCopyOfUniqueCoveringIndividuals()
+            .filter {
+                it.size() > 2
+            } // Minimize only those individuals that couldn't be reduced to a single main action
+
+        if (current.isEmpty()) {
+            LoggingUtil.getInfoLogger().info("No test to minimize into multiple main actions")
+            return
+        }
+
+        LoggingUtil.getInfoLogger().info("Analyzing ${current.size} tests with size greater than 2")
+
+        val n = current.size
+        var k = 0
+
+        if (config.showProgress) {
+            println()
+            printProgress(k, n)
+        }
+
+        // Used by the minimization algorithms to evaluate whether a reduction is useful.
+        val isAddedToTheArchive = { ind: T ->
+            fitness.computeWholeAchievedCoverageForPostProcessing(ind)?.run {
+                archive.addIfNeeded(this)
+            } ?: false
+        }
+
+        val mainActionsListMinimizer: MainActionsListMinimizer<T> =
+            when (config.advancedMinimizationStrategy) {
+                EMConfig.AdvancedMinimizationStrategy.ONE_AT_A_TIME -> OneAtATimeMainActionsListMinimizer(
+                    isAddedToTheArchive
+                )
+
+                EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DDMIN -> AdaptiveDeltaDebuggingMainActionsListMinimizer(
+                    isAddedToTheArchive
+                )
+            }
+
+        current.forEach {
+
+            if (hasPhaseTimedOut()) {
+                return
+            }
+
+            k++
+            mainActionsListMinimizer.minimize(it)
+            printProgress(k, n)
         }
     }
 
