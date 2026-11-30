@@ -191,7 +191,8 @@ jobs:
   base-build-mac:
     runs-on: macos-latest
     needs: setup
-    if: needs.setup.outputs.debug == 'false'
+    # macOS runners are often unavailable, so this only runs on master
+    if: needs.setup.outputs.debug == 'false' && github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@v6
       - name: Setup JDK ${{env.release-jdk}}
@@ -296,6 +297,8 @@ jobs:
   installer-for-osx:
     needs: full-build-base
     runs-on: macos-latest
+    # macOS runners are often unavailable, so this only runs on master
+    if: github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@v6
       - name: Setup JDK ${{env.release-jdk}}
@@ -390,7 +393,8 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     needs: setup
-    if: needs.setup.outputs.debug == 'false'
+    # macOS runners are often unavailable, so this only runs on master
+    if: needs.setup.outputs.debug == 'false' && github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@v6
       - name: Setup JDK ${{env.build-jdk}}
@@ -423,7 +427,8 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     needs: setup
-    if: needs.setup.outputs.debug == 'false'
+    # macOS runners are often unavailable, so this only runs on master
+    if: needs.setup.outputs.debug == 'false' && github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@v6
       - name: Setup JDK ${{env.build-jdk}}
