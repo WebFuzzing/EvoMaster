@@ -94,4 +94,33 @@ class BigDecimalGeneTest {
 
     }
 
+    @Test
+    fun testCopyLocalValidity(){
+        val rand = Randomness().apply{ updateSeed(42L) }
+
+        // this BigDecimal comes from GeneSamplerForTests, during GeneRandomizedTest
+        val gene = BigDecimalGene(
+            "rand BigDecimalGene 1703737521",
+            BigDecimal("9.7417081946013184E+17"),
+            BigDecimal("418127858708929975"),
+            BigDecimal("1530213780211333559"),
+            true,
+            false,
+            false,
+            18,
+            null
+        )
+
+        gene.doInitialize(rand)
+
+        fun printValue(gene: BigDecimalGene) =
+            "BigDecimalGene with range [${gene.min},${gene.max}) has value ${gene.value}"
+
+        repeat(1000){
+            val copy = (gene.copy() as BigDecimalGene)
+            assertTrue(gene.isLocallyValid(), "it: $it, randomize is not valid: ${printValue(gene)}")
+            assertTrue(copy.isLocallyValid(), "it: $it, copy is not valid:\n${printValue(copy)}\ncopied from:\n${printValue(gene)}")
+            gene.randomize(rand, false)
+        }
+    }
 }
