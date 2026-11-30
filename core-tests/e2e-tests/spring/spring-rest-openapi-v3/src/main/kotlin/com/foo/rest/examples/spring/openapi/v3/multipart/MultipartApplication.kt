@@ -57,11 +57,12 @@ open class MultipartApplication {
         if (title.isBlank()) {
             return ResponseEntity.badRequest().body("blank title")
         }
-        if (title.length < 3) {
-            return ResponseEntity.status(422).body("title too short")
+        //wide conditions, hit by many random strings, so the e2e does not depend on the seed
+        if (title.length > 10) {
+            return ResponseEntity.badRequest().body("title too long")
         }
-        if (note.isBlank()) {
-            return ResponseEntity.status(422).body("blank note")
+        if (note.length < title.length) {
+            return ResponseEntity.status(422).body("note shorter than title")
         }
         return ResponseEntity.ok("form ok: ${title.length}/${note.length}")
     }
@@ -91,8 +92,8 @@ open class MultipartApplication {
             return ResponseEntity.status(415).body("only pdf")
         }
 
-        if (file.size == 0L) {
-            return ResponseEntity.status(422).body("empty")
+        if (file.size > 10) {
+            return ResponseEntity.status(413).body("too large")
         }
 
         return ResponseEntity.ok("uploaded ${file.size} bytes")

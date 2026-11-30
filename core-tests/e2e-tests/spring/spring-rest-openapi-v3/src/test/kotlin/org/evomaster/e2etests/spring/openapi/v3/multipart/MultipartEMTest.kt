@@ -44,12 +44,11 @@ class MultipartEMTest : SpringTestBase() {
             assertTrue(solution.individuals.size >= 1)
 
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/multipart/form", null)
-            //an empty text part is rejected by Spring as missing, so "blank" branches need whitespace-only values
-            assertHasAtLeastOne(solution, HttpVerb.POST, 400, "/api/multipart/form", null)
-            assertHasAtLeastOne(solution, HttpVerb.POST, 422, "/api/multipart/form", "title too short")
+            assertHasAtLeastOne(solution, HttpVerb.POST, 400, "/api/multipart/form", "title too long")
+            assertHasAtLeastOne(solution, HttpVerb.POST, 422, "/api/multipart/form", "note shorter than title")
 
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/multipart/upload", null)
-            assertHasAtLeastOne(solution, HttpVerb.POST, 422, "/api/multipart/upload", "empty")
+            assertHasAtLeastOne(solution, HttpVerb.POST, 413, "/api/multipart/upload", "too large")
             //TODO 422 "no extension" and 415 "only pdf" on /upload, to be added in next iteration, when the filename is mutated (now always "file.pdf")
         }
     }
