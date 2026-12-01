@@ -13,19 +13,23 @@ import org.evomaster.core.database.sql.schema.ForeignKey
 import org.evomaster.core.database.sql.schema.Table
 import org.evomaster.core.database.sql.schema.TableId
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 class SqlWriterTest {
 
-    @Test
-    fun testHandleFKWithMultiColumnForeignKey() {
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun testHandleFKWithMultiColumnForeignKey(foreignKeyToAutoIncrement: Boolean) {
         val targetTableId = TableId("target")
-        val pkCol1 = Column("pk1", ColumnDataType.INTEGER, databaseType = DatabaseType.H2, primaryKey = true)
+        val pkCol1 = Column("pk1", ColumnDataType.INTEGER, databaseType = DatabaseType.H2,
+            primaryKey = true, autoIncrement = foreignKeyToAutoIncrement)
         val pkCol2 = Column("pk2", ColumnDataType.INTEGER, databaseType = DatabaseType.H2, primaryKey = true)
         val targetTable = Table(targetTableId, setOf(pkCol1, pkCol2), emptySet())
 
         val sourceTableId = TableId("source")
-        val fkCol1 = Column("fk1", ColumnDataType.INTEGER, databaseType = DatabaseType.H2)
+        val fkCol1 = Column("fk1", ColumnDataType.INTEGER, databaseType = DatabaseType.H2,
+            foreignKeyToAutoIncrement = foreignKeyToAutoIncrement)
         val fkCol2 = Column("fk2", ColumnDataType.INTEGER, databaseType = DatabaseType.H2)
         val foreignKey = ForeignKey(listOf(fkCol1, fkCol2), targetTableId, listOf(pkCol1, pkCol2))
         val sourceTable = Table(sourceTableId, setOf(fkCol1, fkCol2), setOf(foreignKey))
