@@ -120,6 +120,7 @@ class BigDecimalGeneTest {
             val copy = (gene.copy() as BigDecimalGene)
             assertTrue(gene.isLocallyValid(), "it: $it, randomize is not valid: ${printValue(gene)}")
             assertTrue(copy.isLocallyValid(), "it: $it, copy is not valid:\n${printValue(copy)}\ncopied from:\n${printValue(gene)}")
+            assertEquals(gene.value, copy.value, "BigDecimalGene copied value does not match original")
             gene.randomize(rand, false)
         }
     }
