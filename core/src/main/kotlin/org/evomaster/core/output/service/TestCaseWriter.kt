@@ -348,10 +348,8 @@ abstract class TestCaseWriter {
                 .forEach {
                     val cat = it.category
                     val context = if(it.context != null) " ${it.context}" else ""
-                    lines.addSingleCommentLine("Fault${cat.code}. ${cat.descriptiveName}.$context")
-                    if(it.localMessage != null){
-                        lines.append(" ${it.localMessage}")
-                    }
+                    val message = it.localMessage?.let { message -> " $message" }.orEmpty()
+                    lines.addSingleCommentLine("Fault${cat.code}. ${cat.descriptiveName}.$context$message")
                 }
         }
 
