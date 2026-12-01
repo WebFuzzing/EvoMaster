@@ -2,9 +2,11 @@ package org.evomaster.core.problem.httpws
 
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.fasterxml.jackson.databind.node.TextNode
 import com.google.common.annotations.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.JsonSyntaxException
@@ -321,7 +323,7 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
         val differences = mutableMapOf<ResponseField, String?>()
 
         getBody()?.let {
-            val normalized = FlakinessInferenceUtil.derive(it)
+            val normalized = inferFlakyBody(it)
             if (normalized != it) {
                 differences[ResponseField.BODY] = normalized
             }
@@ -337,6 +339,38 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
         if (differences.isNotEmpty()) {
             flakyObservations.removeIf { it.source == FlakyObservationSource.STATIC_INFERENCE }
             flakyObservations.add(FlakyObservation(FlakyObservationSource.STATIC_INFERENCE, null, differences))
+        }
+    }
+
+    private fun inferFlakyBody(body: String): String {
+        if (body.trimStart().firstOrNull() !in listOf('{', '[')) {
+            return FlakinessInferenceUtil.derive(body)
+        }
+
+        fun infer(node: JsonNode): JsonNode = when (node) {
+            is ObjectNode -> mapper.createObjectNode().also { result ->
+                node.fields().forEachRemaining { (key, value) -> result.set<JsonNode>(key, infer(value)) }
+            }
+            is ArrayNode -> mapper.createArrayNode().also { result ->
+                node.forEach { result.add(infer(it)) }
+            }
+            else -> {
+                val original = node.toString()
+                val inferred = FlakinessInferenceUtil.derive(original)
+                when {
+                    original == inferred -> node
+                    node.isTextual -> mapper.readTree(inferred)
+                    else -> TextNode.valueOf(inferred)
+                }
+            }
+        }
+
+        return try {
+            val original = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body)
+            val inferred = infer(original)
+            if (original == inferred) body else inferred.toString()
+        } catch (e: JsonProcessingException) {
+            FlakinessInferenceUtil.derive(body)
         }
     }
 

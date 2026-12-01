@@ -4,6 +4,7 @@ import org.evomaster.core.problem.rest.data.RestCallResult
 import org.evomaster.core.problem.httpws.HttpWsCallResult.FlakyObservationSource
 import org.evomaster.core.problem.httpws.HttpWsCallResult.ResponseField
 import org.evomaster.core.utils.FlakinessInferenceUtil.UUID_MARKER
+import org.evomaster.core.utils.FlakinessInferenceUtil.TIME_MARKER
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -232,6 +233,18 @@ internal class RestCallResultTest {
         assertEquals(FlakyObservationSource.STATIC_INFERENCE, staticObservation!!.source)
         assertNull(staticObservation.execIndex)
         assertEquals("""{"id":"$UUID_MARKER"}""", staticObservation.differences[ResponseField.BODY])
+    }
+
+    @Test
+    fun testStaticInferencePreservesJsonStructureAndFieldNames() {
+        val uuid = "550e8400-e29b-41d4-a716-446655440000"
+        val original = createCallResult("""{"$uuid":"stable","items":[{"epoch":1730000000000,"n":2}]}""")
+        original.recordStaticFlakyInference()
+
+        assertEquals(
+            """{"$uuid":"stable","items":[{"epoch":"$TIME_MARKER","n":2}]}""",
+            original.getStaticFlakyObservation()!!.differences[ResponseField.BODY]
+        )
     }
 
     @Test
