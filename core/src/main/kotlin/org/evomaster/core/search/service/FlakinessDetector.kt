@@ -63,7 +63,14 @@ class FlakinessDetector<T: Individual> : TimeBoxedPhase {
         /*
             here we rely on extractSolution returning actual references of individuals in the archive, and not copies
          */
-        val currentIndividuals = archive.extractSolution().individuals
+        val solution = archive.extractSolution()
+        val currentIndividuals = solution.individuals
+        if (execNum <= 0 || hasPhaseTimedOut() || currentIndividuals.none { !it.hasActionTimeout() }) {
+            return solution
+        }
+
+        // Check once against a fresh lifecycle, while keeping the original search observations.
+        fitness.prepareForFlakinessDetection()
 
         LoggingUtil.getInfoLogger().info("Reexecuting all individual ${currentIndividuals.size} for identifying flakiness.")
 

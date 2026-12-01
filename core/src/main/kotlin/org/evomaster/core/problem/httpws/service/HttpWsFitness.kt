@@ -77,6 +77,17 @@ abstract class HttpWsFitness<T>: ApiWsFitness<T>() where T : Individual {
 
 
 
+    override fun prepareForFlakinessDetection() {
+        if (config.blackBox) return
+
+        if (!rc.stopSUT()) {
+            throw SutProblemException("Failed to stop the SUT before flakiness detection")
+        }
+        if (::client.isInitialized) client.close()
+        // Refresh the client and the SUT info, since the new process can use a different base URL.
+        initialize()
+    }
+
     open fun getlocation5xx(status: Int, additionalInfoList: List<AdditionalInfoDto>, indexOfAction: Int, result: HttpWsCallResult, name: String) : String?{
         var location5xx : String? = null
         if (status == 500){

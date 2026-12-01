@@ -172,6 +172,9 @@ abstract class FitnessFunction<T>  where T : Individual {
      */
     protected open fun reinitialize() = false
 
+    /** Prepare the controlled target before the repeated flakiness checks, if applicable. */
+    open fun prepareForFlakinessDetection() {}
+
     /**
      * decide what targets to evaluate during fitness evaluation
      * @param targets indicates prioritized targets if there exists
