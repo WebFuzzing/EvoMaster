@@ -35,16 +35,23 @@ public abstract class ExternalSutController extends SutController {
     private volatile boolean instrumentation;
     private volatile Thread processKillHook;
     private volatile Thread outputPrinter;
+    private volatile StartupState outputPrinterState;
     private volatile Thread sutStartChecker;
-    private volatile CountDownLatch latch;
+    private volatile StartupState sutStartCheckerState;
+    private volatile StartupState startupState;
     private volatile ServerController serverController;
-    private volatile boolean initialized;
 
-    /*
-        If SUT output is mutated, but SUT fails to start, we
-        still want to print it for debugging
-     */
-    private volatile StringBuffer errorBuffer;
+    private static final class StartupState {
+        private final CountDownLatch finished = new CountDownLatch(1);
+        private volatile boolean initialized;
+        private volatile StringBuffer errorBuffer;
+
+        private void markInitialized() {
+            initialized = true;
+            errorBuffer = null;
+            finished.countDown();
+        }
+    }
 
     /**
      * Command used to run java, when starting the SUT.
@@ -247,8 +254,6 @@ public abstract class ExternalSutController extends SutController {
 
         SimpleLogger.info("Going to start the SUT");
 
-        initialized = false;
-
         validateJarPath();
 
         preStart();
@@ -261,7 +266,8 @@ public abstract class ExternalSutController extends SutController {
         Runtime.getRuntime().addShutdownHook(processKillHook);
 
         //we need a mechanism to wait until the SUT is ready
-        latch = new CountDownLatch(1);
+        StartupState starting = new StartupState();
+        startupState = starting;
 
 
         List<String> command = new ArrayList<>();
@@ -354,9 +360,7 @@ public abstract class ExternalSutController extends SutController {
             boolean connected = serverController.waitForIncomingConnection(getWaitingSecondsForIncomingConnection());
             if (!connected) {
                 SimpleLogger.error("Could not establish connection to retrieve code metrics");
-                if(errorBuffer != null) {
-                    SimpleLogger.error("SUT output:\n" + errorBuffer.toString());
-                }
+                logStartupOutput(starting);
                 stopSut();
                 return null;
             }
@@ -367,7 +371,7 @@ public abstract class ExternalSutController extends SutController {
         boolean completed;
 
         try {
-            completed = latch.await(timeout, TimeUnit.SECONDS);
+            completed = starting.finished.await(timeout, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             SimpleLogger.error("Interrupted controller");
             stopSut();
@@ -376,29 +380,23 @@ public abstract class ExternalSutController extends SutController {
 
         if(! completed){
             SimpleLogger.error("SUT has not started properly within " + timeout + " seconds");
-            if(errorBuffer != null) {
-                SimpleLogger.error("SUT output:\n" + errorBuffer.toString());
-            }
+            logStartupOutput(starting);
             stopSut();
             return null;
         }
 
         if (!isSutRunning()) {
             SimpleLogger.error("SUT started but then terminated. Likely a possible misconfiguration");
-            if(errorBuffer != null) {
-                SimpleLogger.error("SUT output:\n" + errorBuffer.toString());
-            }
+            logStartupOutput(starting);
             //note: actual process might still be running due to Java Agent we started
             stopSut();
             return null;
         }
 
-        if (!initialized) {
+        if (!starting.initialized) {
             //this could happen if SUT is hanging for some reason
             SimpleLogger.error("SUT is started but not initialized");
-            if(errorBuffer != null) {
-                SimpleLogger.error("SUT output:\n" + errorBuffer.toString());
-            }
+            logStartupOutput(starting);
             //note: actual process might still be running due to Java Agent we started
             stopSut();
             return null;
@@ -407,6 +405,13 @@ public abstract class ExternalSutController extends SutController {
         postStart();
 
         return getBaseURL();
+    }
+
+    private void logStartupOutput(StartupState starting) {
+        StringBuffer output = starting.errorBuffer;
+        if (output != null) {
+            SimpleLogger.error("SUT output:\n" + output);
+        }
     }
 
     @Override
@@ -426,7 +431,7 @@ public abstract class ExternalSutController extends SutController {
             serverController.closeServer();
         }
         killProcess();
-        initialized = false;
+        startupState = null;
 
         postStop();
     }
@@ -769,16 +774,18 @@ public abstract class ExternalSutController extends SutController {
     }
 
     private void startSutStartChecker(boolean started){
-        if (sutStartChecker == null || !sutStartChecker.isAlive()){
+        StartupState starting = startupState;
+        if (sutStartChecker == null || !sutStartChecker.isAlive() || sutStartCheckerState != starting) {
+            sutStartCheckerState = starting;
             sutStartChecker = new Thread(()->{
                 try {
-                    while (!started && !isSUTInitialized()){
+                    while (startupState == starting && !started && !isSUTInitialized()) {
                         // perform a check every 2s
                         Thread.sleep(2000);
                     }
-                    initialized = true;
-                    errorBuffer = null;
-                    latch.countDown();
+                    if (startupState == starting) {
+                        starting.markInitialized();
+                    }
                 }catch (Exception e){
                     SimpleLogger.error("Failed to check ", e);
                 }
@@ -788,36 +795,41 @@ public abstract class ExternalSutController extends SutController {
     }
 
     protected void startExternalProcessPrinter(boolean checkSutInitializedWithLog) {
-
-        if (outputPrinter == null || !outputPrinter.isAlive()) {
+        StartupState starting = startupState;
+        Process startingProcess = process;
+        if (outputPrinter == null || !outputPrinter.isAlive() || outputPrinterState != starting) {
+            outputPrinterState = starting;
             outputPrinter = new Thread(() -> {
 
                 try {
 
                     boolean muted = Boolean.parseBoolean(System.getProperty(PROP_MUTE_SUT));
 
-                    if(muted){
-                        errorBuffer = new StringBuffer(4096);
+                    if (muted && !starting.initialized) {
+                        starting.errorBuffer = new StringBuffer(4096);
                     }
 
                     Scanner scanner = new Scanner(new BufferedReader(
-                            new InputStreamReader(process.getInputStream())));
+                            new InputStreamReader(startingProcess.getInputStream())));
 
                     while (scanner.hasNextLine()) {
 
                         String line = scanner.nextLine();
+                        if (startupState != starting) {
+                            return;
+                        }
 
                         if(!muted) {
                             SimpleLogger.info("SUT: " + line);
-                        } else if(errorBuffer != null){
-                            errorBuffer.append(line);
-                            errorBuffer.append("\n");
+                        } else {
+                            StringBuffer output = starting.errorBuffer;
+                            if (output != null) {
+                                output.append(line).append("\n");
+                            }
                         }
 
                         if (checkSutInitializedWithLog && line.contains(getLogMessageOfInitializedServer())){
-                            initialized = true;
-                            errorBuffer = null; //no need to keep track of it if everything is ok
-                            latch.countDown();
+                            starting.markInitialized();
                         }
                     }
 
@@ -826,11 +838,12 @@ public abstract class ExternalSutController extends SutController {
                         this could happen if it was started with some misconfiguration, or
                         if it has been stopped
                      */
-                    if (process == null) {
-                        SimpleLogger.warn("SUT was manually terminated ('process' reference is null)");
-                    } else if(!initialized) {
-                        if (!process.isAlive()) {
-                            SimpleLogger.warn("SUT was terminated before initialization. Exit code: " + process.exitValue());
+                    if (startupState != starting) {
+                        return;
+                    }
+                    if (!starting.initialized) {
+                        if (!startingProcess.isAlive()) {
+                            SimpleLogger.warn("SUT was terminated before initialization. Exit code: " + startingProcess.exitValue());
                         } else {
                             SimpleLogger.warn("SUT is still alive, but its output was closed before" +
                                     " producing the initialization message.");
@@ -839,7 +852,7 @@ public abstract class ExternalSutController extends SutController {
                         SimpleLogger.info("Process output has been closed");
                     }
 
-                    latch.countDown();
+                    starting.finished.countDown();
 
                 } catch (Exception e) {
                     SimpleLogger.error("Failed to handle external process printer", e);
