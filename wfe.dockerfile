@@ -7,6 +7,7 @@ COPY core/target/evomaster.jar .
 ######## MUST be in sync with what used in WFE
 ENTRYPOINT ["/bin/sh", "-c", \
     "java  \
+    -XX:MaxRAMPercentage=75.0 \
     -jar /evomaster.jar \
     --runningInDocker true \
     --showProgress false \
