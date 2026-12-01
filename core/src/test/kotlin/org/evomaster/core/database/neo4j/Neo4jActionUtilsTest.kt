@@ -1,6 +1,5 @@
 package org.evomaster.core.database.neo4j
 
-import org.evomaster.client.java.controller.api.dto.database.neo4j.Neo4jExistingDataDto
 import org.evomaster.client.java.controller.api.dto.database.neo4j.Neo4jUniqueKeyDto
 import org.evomaster.client.java.controller.api.dto.database.neo4j.Neo4jUniqueKeyExistingValueDto
 import org.evomaster.client.java.controller.api.dto.database.operations.Neo4jInsertionEntryDto
@@ -29,8 +28,13 @@ class Neo4jActionUtilsTest {
             it.existingValues = existing.map { values -> Neo4jUniqueKeyExistingValueDto(values) }.toMutableList()
         }
 
-    private fun keys(vararg keys: Neo4jUniqueKeyDto) =
-        Neo4jUniqueKeys(Neo4jExistingDataDto().also { it.uniqueKeys = keys.toMutableList() })
+    /** The unique keys of a database, with the values it already holds for them, as the sampler reads them. */
+    private class UniqueKeys(vararg keys: Neo4jUniqueKeyDto) {
+        val schema = Neo4jSchema(emptyList(), keys.mapNotNull { Neo4jUniqueKey.fromDto(it) })
+        val existingData = Neo4jInsertBuilder.buildExistingDataActions(keys.toList())
+    }
+
+    private fun keys(vararg keys: Neo4jUniqueKeyDto) = UniqueKeys(*keys)
 
     private fun string(key: String, value: String) = Neo4jPropertyGene(key, Neo4jPropertyTypeDto.STRING, StringGene(key, value))
 
@@ -39,17 +43,17 @@ class Neo4jActionUtilsTest {
     private fun node(label: String, vararg properties: Neo4jPropertyGene) = Neo4jNodeTemplate(listOf(label), properties.toList())
 
     /** An insertion whose nodes get the keys of their labels, as the insert builder gives them. */
-    private fun action(uniqueKeys: Neo4jUniqueKeys?, vararg nodes: Neo4jNodeTemplate) = Neo4jDbAction(
-        nodes.map { Neo4jNodeTemplate(it.labels, it.properties, uniqueKeys?.keysFor(it.labels) ?: emptyList()) },
+    private fun action(uniqueKeys: UniqueKeys?, vararg nodes: Neo4jNodeTemplate) = Neo4jDbAction(
+        nodes.map { Neo4jNodeTemplate(it.labels, it.properties, uniqueKeys?.schema?.uniqueKeysFor(it.labels) ?: emptyList()) },
         emptyList(),
         "MATCH (n) RETURN n"
     )
 
     /** The data already in the database for every key, as it is placed before the insertions of a test. */
-    private fun existing(uniqueKeys: Neo4jUniqueKeys): List<Neo4jDbAction> =
-        uniqueKeys.existingDataFor(uniqueKeys.keys.map { it.label })
+    private fun existing(uniqueKeys: UniqueKeys): List<Neo4jDbAction> =
+        uniqueKeys.existingData.map { it.copy() as Neo4jDbAction }
 
-    private fun repair(uniqueKeys: Neo4jUniqueKeys, vararg insertions: Neo4jDbAction): List<Neo4jDbAction> =
+    private fun repair(uniqueKeys: UniqueKeys, vararg insertions: Neo4jDbAction): List<Neo4jDbAction> =
         Neo4jActionUtils.repairUniqueKeys(existing(uniqueKeys) + insertions, randomness)
 
     private fun value(action: Neo4jDbAction, node: Int = 0, property: String = "id"): String =
@@ -165,8 +169,8 @@ class Neo4jActionUtilsTest {
                 emptyList()))
         )
 
-        assertEquals(listOf(Neo4jUniqueKeys.Key("Player", listOf("id"))), uniqueKeys.keys)
-        assertEquals(1, uniqueKeys.existing.size)
+        assertEquals(listOf(Neo4jUniqueKey("Player", listOf("id"))), uniqueKeys.schema.uniqueKeysFor(listOf("", "Adopter", "Player")))
+        assertEquals(listOf("1"), uniqueKeys.existingData.map { value(it) })
     }
 
     @Test
@@ -218,13 +222,13 @@ class Neo4jActionUtilsTest {
                 listOf(Neo4jInsertionEntryDto("id", Neo4jPropertyTypeDto.INTEGER, "1"))))
         )
 
-        val existing = uniqueKeys.existingDataFor(listOf("Player"))
+        val existing = uniqueKeys.existingData.filter { it.nodes.single().labels == listOf("Player") }
 
         assertEquals(2, existing.size)
         assertTrue(existing.all { it.representExistingData && it.edges.isEmpty() })
         assertEquals(setOf("7", "8"), existing.map { value(it) }.toSet())
         assertTrue(existing.flatMap { it.seeTopGenes() }.none { it.isMutable() })
-        assertTrue(existing.all { it.nodes.single().keys == listOf(Neo4jUniqueKeys.Key("Player", listOf("id"))) })
+        assertTrue(existing.all { it.nodes.single().keys == listOf(Neo4jUniqueKey("Player", listOf("id"))) })
         assertTrue((existing.first().copy() as Neo4jDbAction).representExistingData)
     }
 
@@ -236,7 +240,7 @@ class Neo4jActionUtilsTest {
         )
         val insertion = action(uniqueKeys, node("Player", integer("id", 8)), node("Pet", string("id", "x")))
 
-        val missing = uniqueKeys.existingDataMissingIn(listOf(insertion))
+        val missing = Neo4jActionUtils.missingExistingData(listOf(insertion), uniqueKeys.existingData)
 
         assertEquals(listOf("Player"), missing.flatMap { it.nodes }.flatMap { it.labels })
         assertEquals("7", value(missing.single()))
@@ -248,8 +252,8 @@ class Neo4jActionUtilsTest {
             existing = listOf(listOf(Neo4jInsertionEntryDto("id", Neo4jPropertyTypeDto.INTEGER, "7")))))
         val insertion = action(uniqueKeys, node("Player", integer("id", 8)))
 
-        assertTrue(uniqueKeys.existingDataMissingIn(existing(uniqueKeys) + insertion).isEmpty())
-        assertTrue(uniqueKeys.existingDataMissingIn(existing(uniqueKeys)).isEmpty())
+        assertTrue(Neo4jActionUtils.missingExistingData(existing(uniqueKeys) + insertion, uniqueKeys.existingData).isEmpty())
+        assertTrue(Neo4jActionUtils.missingExistingData(existing(uniqueKeys), uniqueKeys.existingData).isEmpty())
     }
 
     @Test

@@ -861,12 +861,12 @@ class EvaluatedIndividual<T>(
             subset of current environment actions...
          */
 
-        val sqlActions = individual.seeInitializingActions().filter { Class.forName(initActionClass).isInstance(it) }
+        val initializingActions = individual.seeInitializingActions().filter { Class.forName(initActionClass).isInstance(it) }
 
-        val allExistingData = sqlActions.filter {
+        val allExistingData = initializingActions.filter {
             (it is SqlAction && it.representExistingData) || (it is Neo4jDbAction && it.representExistingData)
         }
-        val nonExistingData = sqlActions.filter { !allExistingData.contains(it) }
+        val nonExistingData = initializingActions.filter { !allExistingData.contains(it) }
         val diff = nonExistingData
             .filter { !old.contains(it)}
 

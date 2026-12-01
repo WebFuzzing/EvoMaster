@@ -1,14 +1,38 @@
 package org.evomaster.core.database.neo4j
 
+import org.evomaster.client.java.controller.api.dto.database.operations.Neo4jPropertyTypeDto
 import org.evomaster.core.search.service.Randomness
 
 /**
- * Repairs of the Neo4j insertions of an individual, run before it is executed.
+ * Keeps the Neo4j insertions of an individual from repeating the values of unique keys.
  */
 object Neo4jActionUtils {
 
     /** How many times a node gets one of its key properties randomized before its insertion is given up. */
     const val DEFAULT_MAX_NUMBER_OF_ATTEMPTS_TO_REPAIR_A_NODE = 5
+
+    /**
+     * The value a node holds for a unique key.
+     *
+     * @property key the key
+     * @property value type and text of each property of [key]
+     */
+    private data class KeyValue(val key: Neo4jUniqueKey, val value: List<Pair<Neo4jPropertyTypeDto, String>>)
+
+    /**
+     * The actions of [existingData] that [actions] lack: those of the labels whose keys the insertions use,
+     * and that no action representing existing data already covers. The data of a label no insertion
+     * uses is left out, as it cannot clash with anything, and a database may hold thousands of nodes.
+     *
+     * @param actions the Neo4j actions of an individual
+     * @param existingData the data already in the database, as built when the search started
+     */
+    fun missingExistingData(actions: List<Neo4jDbAction>, existingData: List<Neo4jDbAction>): List<Neo4jDbAction> {
+        val (present, insertions) = actions.partition { it.representExistingData }
+        val covered = present.flatMap { it.nodes }.flatMap { it.labels }.toSet()
+        val missing = insertions.flatMap { it.nodes }.flatMap { it.keys }.map { it.label }.toSet() - covered
+        return existingData.filter { action -> action.nodes.flatMap { it.labels }.any { it in missing } }
+    }
 
     /**
      * Makes the nodes of [actions] stop repeating a unique key, either among themselves or with a value
@@ -43,7 +67,7 @@ object Neo4jActionUtils {
         val broken = mutableListOf<Neo4jDbAction>()
 
         for (action in insertions) {
-            val added = mutableListOf<Neo4jUniqueKeys.Value>()
+            val added = mutableListOf<KeyValue>()
             var repaired = true
             for (node in action.nodes) {
                 val values = repairNode(node, node.keys, taken, randomness, maxNumberOfAttempts)
@@ -69,11 +93,11 @@ object Neo4jActionUtils {
      */
     private fun repairNode(
         node: Neo4jNodeTemplate,
-        keys: List<Neo4jUniqueKeys.Key>,
-        taken: Set<Neo4jUniqueKeys.Value>,
+        keys: List<Neo4jUniqueKey>,
+        taken: Set<KeyValue>,
         randomness: Randomness,
         maxNumberOfAttempts: Int
-    ): List<Neo4jUniqueKeys.Value>? {
+    ): List<KeyValue>? {
 
         var attempts = 0
         var clash = findFirstTakenValue(node, keys, taken)
@@ -94,12 +118,12 @@ object Neo4jActionUtils {
         return if (clash == null) valuesOf(node, keys) else null
     }
 
-    private fun valuesOf(node: Neo4jNodeTemplate, keys: List<Neo4jUniqueKeys.Key>): List<Neo4jUniqueKeys.Value> =
-        keys.mapNotNull { Neo4jUniqueKeys.valueOf(it, node) }
+    private fun valuesOf(node: Neo4jNodeTemplate, keys: List<Neo4jUniqueKey>): List<KeyValue> =
+        keys.mapNotNull { key -> key.valueIn(node)?.let { KeyValue(key, it) } }
 
     private fun findFirstTakenValue(
         node: Neo4jNodeTemplate,
-        keys: List<Neo4jUniqueKeys.Key>,
-        taken: Set<Neo4jUniqueKeys.Value>
-    ): Neo4jUniqueKeys.Value? = valuesOf(node, keys).firstOrNull { it in taken }
+        keys: List<Neo4jUniqueKey>,
+        taken: Set<KeyValue>
+    ): KeyValue? = valuesOf(node, keys).firstOrNull { it in taken }
 }

@@ -17,7 +17,9 @@ import org.evomaster.core.search.Individual
 import org.evomaster.core.search.service.Sampler
 import org.evomaster.core.search.service.WarningsAggregator
 import org.evomaster.core.database.neo4j.Neo4jSchema
-import org.evomaster.core.database.neo4j.Neo4jUniqueKeys
+import org.evomaster.core.database.neo4j.Neo4jDbAction
+import org.evomaster.core.database.neo4j.Neo4jInsertBuilder
+import org.evomaster.core.database.neo4j.Neo4jUniqueKey
 import org.evomaster.core.database.sql.SqlAction
 import org.evomaster.core.database.sql.SqlInsertBuilder
 import org.evomaster.core.database.sql.schema.TableId
@@ -42,19 +44,18 @@ abstract class EnterpriseSampler<T> : Sampler<T>() where T : Individual {
     var sqlInsertBuilder: SqlInsertBuilder? = null
 
     /**
-     * What the SUT's entity classes declare about its Neo4j nodes, if it has any. Null before the SUT
-     * info is read.
+     * What the SUT's entity classes declare about its Neo4j nodes, and the unique keys of their labels, if
+     * there is any of the two. Null before the SUT info is read.
      */
     var neo4jSchema: Neo4jSchema? = null
         protected set
 
     /**
-     * The keys the nodes inserted into Neo4j must not repeat, with the values the database already holds
-     * for them. The values are read from the snapshot of the graph that the reset restores before every
-     * test, so they are the ones each test starts with. Null if there are no keys, or if no Neo4j data is
-     * generated.
+     * The values the Neo4j database already holds for its unique keys, as actions that represent existing
+     * data. They are read from the graph the reset restores before every test, so they are the ones each
+     * test starts with. Empty if no Neo4j data is generated.
      */
-    var existingNeo4jData: Neo4jUniqueKeys? = null
+    var existingNeo4jData: List<Neo4jDbAction> = listOf()
         protected set
 
     var existingSqlData : List<SqlAction> = listOf()
@@ -177,10 +178,15 @@ abstract class EnterpriseSampler<T> : Sampler<T>() where T : Individual {
 
     open fun initNeo4jInfo(infoDto: SutInfoDto) {
         val entities = infoDto.unitsInfoDto?.neo4jEntities ?: emptyList()
-        neo4jSchema = if (entities.isEmpty()) null else Neo4jSchema(entities)
-        if (config.shouldGenerateNeo4jData()) {
-            existingNeo4jData = rc.getNeo4jExistingData()?.let { Neo4jUniqueKeys(it) }?.takeUnless { it.isEmpty() }
+        // the unique keys only matter when data is inserted, and reading them reads the whole graph
+        val uniqueKeys = if (config.shouldGenerateNeo4jData()) {
+            rc.getNeo4jExistingData()?.uniqueKeys ?: emptyList()
+        } else {
+            emptyList()
         }
+        val schema = Neo4jSchema(entities, uniqueKeys.mapNotNull { Neo4jUniqueKey.fromDto(it) })
+        neo4jSchema = if (schema.isEmpty()) null else schema
+        existingNeo4jData = Neo4jInsertBuilder.buildExistingDataActions(uniqueKeys)
     }
 
     fun extractFkTables(tables: Set<TableId>): Set<TableId> {

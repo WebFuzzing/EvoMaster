@@ -62,7 +62,7 @@ data class Neo4jPropertyGene(
 data class Neo4jNodeTemplate(
     val labels: List<String>,
     val properties: List<Neo4jPropertyGene>,
-    val keys: List<Neo4jUniqueKeys.Key> = emptyList()
+    val keys: List<Neo4jUniqueKey> = emptyList()
 ) {
     fun copy(): Neo4jNodeTemplate = Neo4jNodeTemplate(labels, properties.map { it.copy() }, keys)
 }

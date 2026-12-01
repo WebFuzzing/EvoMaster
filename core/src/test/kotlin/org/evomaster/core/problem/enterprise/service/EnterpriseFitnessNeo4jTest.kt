@@ -3,7 +3,6 @@ package org.evomaster.core.problem.enterprise.service
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import org.evomaster.client.java.controller.api.dto.database.neo4j.Neo4jExistingDataDto
 import org.evomaster.client.java.controller.api.dto.database.neo4j.Neo4jUniqueKeyDto
 import org.evomaster.client.java.controller.api.dto.database.neo4j.Neo4jUniqueKeyExistingValueDto
 import org.evomaster.client.java.controller.api.dto.database.operations.Neo4jDatabaseCommandsDto
@@ -12,9 +11,9 @@ import org.evomaster.client.java.controller.api.dto.database.operations.Neo4jIns
 import org.evomaster.client.java.controller.api.dto.database.operations.Neo4jPropertyTypeDto
 import org.evomaster.core.database.neo4j.Neo4jDbAction
 import org.evomaster.core.database.neo4j.Neo4jDbActionResult
+import org.evomaster.core.database.neo4j.Neo4jInsertBuilder
 import org.evomaster.core.database.neo4j.Neo4jNodeTemplate
 import org.evomaster.core.database.neo4j.Neo4jPropertyGene
-import org.evomaster.core.database.neo4j.Neo4jUniqueKeys
 import org.evomaster.core.problem.rest.service.fitness.AbstractRestFitness
 import org.evomaster.core.remote.service.RemoteController
 import org.evomaster.core.search.action.ActionResult
@@ -59,8 +58,7 @@ class EnterpriseFitnessNeo4jTest {
                 Neo4jUniqueKeyExistingValueDto(listOf(Neo4jInsertionEntryDto("id", Neo4jPropertyTypeDto.STRING, it)))
             }.toMutableList()
         }
-        val uniqueKeys = Neo4jUniqueKeys(Neo4jExistingDataDto().also { it.uniqueKeys = mutableListOf(key) })
-        return uniqueKeys.existingDataFor(listOf("Player"))
+        return Neo4jInsertBuilder.buildExistingDataActions(listOf(key))
     }
 
     /** The [actions] with the local ids an individual gives them, which their results refer to. */
