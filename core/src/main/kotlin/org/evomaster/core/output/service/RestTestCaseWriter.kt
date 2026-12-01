@@ -468,10 +468,19 @@ class RestTestCaseWriter : HttpWsTestCaseWriter {
                 "\"$path\""
             }
 
-            //FIXME this should be same algorithm as in AbstractRestFitness
             val idPointer = res.getResourceId()?.pointer ?: "/id"
 
             val extract = extractValueFromJsonResponse(resVarName, idPointer)
+            // Match AbstractRestFitness: encode only the inferred ID, as one path segment.
+            val encodedId = when {
+                format.isJavaOrKotlin() ->
+                    "java.net.URLEncoder.encode($extract, \"UTF-8\").replace(\"+\", \"%20\")"
+                format.isJavaScript() ->
+                    "encodeURIComponent($extract).replace(/[!'()~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())"
+                format.isPython() ->
+                    "urllib.parse.quote($extract, safe=\"*\").replace(\"~\", \"%7E\")"
+                else -> throw IllegalStateException("Unsupported format $format")
+            }
 
             when {
                 format.isJavaScript() -> lines.add("const ")
@@ -479,7 +488,7 @@ class RestTestCaseWriter : HttpWsTestCaseWriter {
                 format.isKotlin() -> lines.add("val ")
                 format.isPython() -> lines.add("")/* nothing to do in Python */
             }
-            lines.append("${locationVar(call.creationLocationId())} = $baseUri + \"/\" + $extract")
+            lines.append("${locationVar(call.creationLocationId())} = $baseUri + \"/\" + $encodedId")
             lines.appendSemicolon()
         }
 
