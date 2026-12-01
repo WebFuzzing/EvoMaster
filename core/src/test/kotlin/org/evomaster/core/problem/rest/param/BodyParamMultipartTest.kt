@@ -1,9 +1,7 @@
 package org.evomaster.core.problem.rest.param
 
 import org.evomaster.core.output.OutputFormat
-import org.evomaster.core.problem.rest.builder.RestGeneSpecialNames
 import org.evomaster.core.search.gene.Gene
-import org.evomaster.core.search.gene.wrapper.ChoiceGene
 import org.evomaster.core.problem.util.HttpWsUtil
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.collection.ArrayGene
@@ -334,12 +332,9 @@ class BodyParamMultipartTest {
         assertTrue(render(b).startsWith("--${BodyParam.DEFAULT_BOUNDARY}2$CRLF"))
     }
 
-    //as built for a file part: a choice between the minimal files and a random string
-    private fun fileWithMinimalFile(name: String, contentType: String): Gene {
-        val files = EnumGene(RestGeneSpecialNames.MINIMAL_FILES.name, MinimalFiles.files.values.toList())
-        files.index = files.values.indexOf(MinimalFiles.files[contentType])
-        return ChoiceGene(name, listOf(files, str(name, "aK3zR0fq")), 0)
-    }
+    //as built for a file part with a declared content type
+    private fun fileWithMinimalFile(name: String, contentType: String): Gene =
+        EnumGene(name, listOf(MinimalFiles.files[contentType]!!))
 
     private fun bytes(b: BodyParam) = render(b).toByteArray(StandardCharsets.ISO_8859_1)
 

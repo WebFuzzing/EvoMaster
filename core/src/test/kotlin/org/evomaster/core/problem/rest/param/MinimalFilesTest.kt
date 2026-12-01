@@ -64,8 +64,8 @@ class MinimalFilesTest {
             MinimalFiles.forContentTypes(listOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
         //text files are left to the search (and taint analysis)
         assertTrue(MinimalFiles.forContentTypes(listOf("text/csv")).isEmpty())
-        //nothing declared, so any of them
-        assertEquals(f.size, MinimalFiles.forContentTypes(listOf()).size)
+        //nothing declared, so none
+        assertTrue(MinimalFiles.forContentTypes(listOf()).isEmpty())
     }
 
     @Test

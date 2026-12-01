@@ -873,7 +873,7 @@ object RestActionBuilderV3 {
         }
 
         if (multipartParts.isNotEmpty()) {
-            gene = withMinimalFiles(gene, bodies, multipartParts, options)
+            gene = withMinimalFiles(gene, bodies, multipartParts)
         }
 
         val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts)
@@ -928,15 +928,14 @@ object RestActionBuilderV3 {
     }
 
     /**
-     * Each file part gets a choice, as for schema examples: one of the minimal valid files of its content type,
-     * which passes content checks (eg magic bytes), or a random string.
+     * A file part whose content type is declared in `encoding` always gets the minimal valid file of that type,
+     * which passes content checks (eg magic bytes), instead of a random string.
      */
-    private fun withMinimalFiles(gene: Gene, bodies: Map<String, MediaType>, parts: Map<String, PartMeta>, options: Options): Gene {
+    private fun withMinimalFiles(gene: Gene, bodies: Map<String, MediaType>, parts: Map<String, PartMeta>): Gene {
 
         val obj = gene.getWrappedGene(ObjectGene::class.java) ?: return gene
         //only plain objects are rebuilt, as for the schema of a multipart body
-        if (options.probUseExamples <= 0 || obj::class != ObjectGene::class
-            || obj.template != null || obj.additionalFields != null) {
+        if (obj::class != ObjectGene::class || obj.template != null || obj.additionalFields != null) {
             return gene
         }
 
@@ -950,7 +949,7 @@ object RestActionBuilderV3 {
                 ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?: listOf()
             val files = MinimalFiles.forContentTypes(declared)
-            if (files.isEmpty()) field else withMinimalFiles(field, files, options.probUseExamples)
+            if (files.isEmpty()) field else withMinimalFiles(field, files)
         }
 
         val rebuilt = ObjectGene(obj.name, fields, obj.refType, obj.isFixed, null, null)
@@ -961,19 +960,14 @@ object RestActionBuilderV3 {
         }
     }
 
-    private fun withMinimalFiles(gene: Gene, files: List<String>, probability: Double): Gene = when (gene) {
-        is StringGene -> ChoiceGene(
-            gene.name,
-            listOf(EnumGene(RestGeneSpecialNames.MINIMAL_FILES.name, files), gene),
-            0,
-            listOf(probability, 1 - probability)
-        )
-        is OptionalGene -> OptionalGene(gene.name, withMinimalFiles(gene.gene, files, probability),
+    private fun withMinimalFiles(gene: Gene, files: List<String>): Gene = when (gene) {
+        is StringGene -> EnumGene(gene.name, files)
+        is OptionalGene -> OptionalGene(gene.name, withMinimalFiles(gene.gene, files),
             gene.isActive, gene.requestSelection, gene.searchPercentageActive)
-        is NullableGene -> NullableGene(gene.name, withMinimalFiles(gene.gene, files, probability), gene.isActive, gene.nullLabel)
+        is NullableGene -> NullableGene(gene.name, withMinimalFiles(gene.gene, files), gene.isActive, gene.nullLabel)
         //for arrays, on the template used to create the elements
         is ArrayGene<*> -> if (gene.getViewOfElements().isNotEmpty()) gene
-            else ArrayGene(gene.name, withMinimalFiles(gene.template, files, probability), gene.uniqueElements, gene.maxSize, gene.minSize)
+            else ArrayGene(gene.name, withMinimalFiles(gene.template, files), gene.uniqueElements, gene.maxSize, gene.minSize)
         else -> gene
     }
 

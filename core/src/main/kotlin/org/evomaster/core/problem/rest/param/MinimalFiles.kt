@@ -38,14 +38,10 @@ object MinimalFiles {
     }
 
     /**
-     * Files matching the content types declared for a part (eg in its `encoding`), or all if none is declared
+     * Files matching the content types declared for a part (eg in its `encoding`), none if nothing is declared
      */
-    fun forContentTypes(declared: List<String>): List<String> {
-        if (declared.isEmpty()) {
-            return files.values.toList()
-        }
-        return declared.mapNotNull { files[normalize(it)] }.distinct()
-    }
+    fun forContentTypes(declared: List<String>): List<String> =
+        declared.mapNotNull { files[normalize(it)] }.distinct()
 
     /**
      * Content type of [value] if it is one of the minimal files, null otherwise
