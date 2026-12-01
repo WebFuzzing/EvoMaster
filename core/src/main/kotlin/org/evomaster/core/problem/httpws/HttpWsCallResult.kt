@@ -299,7 +299,7 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
                 val baseline = spec.extract(this)
                 val observed = spec.extract(other)
 
-                if (observed != null && observed != baseline) {
+                if (observed != baseline) {
                     spec.field to observed
                 } else {
                     null
@@ -370,13 +370,8 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
     fun getFlakyValues(field: ResponseField): List<String?> =
         flakyObservations
             .sortedWith(compareBy<FlakyObservation> { it.source }.thenBy { it.execIndex ?: Int.MAX_VALUE })
-            .mapNotNull { observation ->
-                if (observation.differences.containsKey(field)) {
-                    observation.differences[field]
-                } else {
-                    null
-                }
-            }
+            .filter { it.differences.containsKey(field) }
+            .map { it.differences[field] }
 
     /**
      * Return the values observed for [field] across concrete re-executions.
