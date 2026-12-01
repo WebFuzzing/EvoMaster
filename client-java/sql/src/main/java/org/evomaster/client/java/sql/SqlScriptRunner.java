@@ -12,6 +12,7 @@ import org.evomaster.client.java.utils.SimpleLogger;
 import java.io.*;
 import java.sql.*;
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -423,6 +424,15 @@ public class SqlScriptRunner {
      */
     public static  Map<String, List<String>> extractSqlTableMap(List<String> commands){
         Map<String, List<String>> tableSqlMap = new HashMap<>();
+        forEachSqlTableCommand(commands, (table, command) ->
+                tableSqlMap.computeIfAbsent(table, key -> new ArrayList<>()).add(command));
+        return tableSqlMap;
+    }
+
+    /**
+     * Visits table inserts and updates in the order in which they appear in the script.
+     */
+    public static void forEachSqlTableCommand(List<String> commands, BiConsumer<String, String> consumer) {
         for (String command: commands){
             if (SqlParserUtils.isInsert(command) || SqlParserUtils.isUpdate(command)){
                 net.sf.jsqlparser.statement.Statement stmt = SqlParserUtils.parseSqlCommand(command);
@@ -432,14 +442,12 @@ public class SqlScriptRunner {
                 }else if (stmt instanceof Update){
                     table = ((Update) stmt).getTable();
                 }
-                tableSqlMap.putIfAbsent(table.getName(), new ArrayList<>());
                 String end = "";
                 if (!command.replaceAll(" ","").replaceAll("\r","").replaceAll("\n","").endsWith(";"))
                     end = ";";
-                tableSqlMap.get(table.getName()).add(command+end);
+                consumer.accept(table.getName(), command + end);
             }
         }
-        return tableSqlMap;
     }
 
 

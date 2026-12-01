@@ -151,11 +151,11 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
 
 
     /**
-     * a map of table to a set of commands which are to insert data into the db
+     * The target table and SQL for every seed statement, in script order.
      *
      * FIXME shouldn't use string SqlTableId
      */
-    private final Map<String, List<String>> tableInitSqlMap = new ConcurrentHashMap<>();
+    private final List<Map.Entry<String, String>> seedStatements = new ArrayList<>();
 
     /**
      * a map of interface schemas for RPC service under test
@@ -836,7 +836,7 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
         if (dbSpecification == null) return;
         if (!dbSpecification.employSmartDbClean) return;
 
-        tableInitSqlMap.clear();
+        seedStatements.clear();
 
         try {
             if(instrumentationEnabled) setExecutingInitSql(true);
@@ -907,12 +907,12 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
                     // tableDataToInit = tablesToClean.stream()
                     //FIXME
                     tableDataToInit = names.stream()
-                            .filter(a-> tableInitSqlMap.keySet().stream().anyMatch(t-> isSameTable(t, a)))
+                            .filter(a -> seedStatements.stream().anyMatch(entry -> isSameTable(entry.getKey(), a)))
                             .map(String::toLowerCase)
                             .collect(Collectors.toSet());
                 }
             }
-            handleInitSqlInDbClean(tableDataToInit, emDbClean);
+            restoreSeedStatements(tableDataToInit);
 
         }catch (SQLException e) {
             throw new RuntimeException("SQL Init Execution Error: fail to execute "+e);
@@ -951,78 +951,16 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
     }
 
 
-    private void handleInitSqlInDbClean(Collection<String> tableDataToInit, DbSpecification spec) throws SQLException {
-        // init db script
-        //boolean initAll = registerInitSqlCommands(getConnectionIfExist(), spec);
-        if (tableDataToInit == null  || tableDataToInit.isEmpty()) {
-            return;
-        }
-
-        tableDataToInit.stream()
-                .sorted((s1, s2)-> tableFkCompartor(s1, s2))
-                .forEach(a->{
-                    tableInitSqlMap.keySet().stream()
-                            .filter(t-> isSameTable(t, a))
-                            .forEach(t->{
-                                tableInitSqlMap.get(t).forEach(c->{
-                                    try {
-                                      SqlScriptRunner.execCommand(getConnectionIfExist(), c);
-                                    } catch (SQLException e) {
-                                        throw new RuntimeException("SQL Init Execution Error: fail to execute "+ c + " with error "+e);
-                                    }
-                                });
-                            });
-                });
-    }
-
-    private void reAddAllInitSql() throws SQLException{
-
-        tableInitSqlMap.keySet()
-                .forEach(t->{
-                    tableInitSqlMap.get(t).forEach(c->{
-                        try {
-                            SqlScriptRunner.execCommand(getConnectionIfExist(), c);
-                        } catch (SQLException e) {
-                            throw new RuntimeException("SQL Init Execution Error: fail to execute "+ c + " with error "+e);
-                        }
-                    });
-                });
-    }
-
-    private int tableFkCompartor(String tableA, String tableB){
-        return Integer.compare(getFkDepth(tableA, new HashSet<>()), getFkDepth(tableB, new HashSet<>()));
-    }
-
-    private int getFkDepth(String tableName, Set<String> checked){
-
-        List<String> keys = fkMap.keySet().stream()
-                //.filter(s-> s.equalsIgnoreCase(tableName))
-                //FIXME
-                .filter((s-> s.toLowerCase().endsWith(tableName.toLowerCase())))
-                .collect(Collectors.toList());
-
-        if(keys.isEmpty()){
-            return -1;
-        }
-
-        checked.add(tableName);
-
-        List<String> fks = keys.stream()
-                .map(s -> fkMap.get(s))
-                .flatMap(List::stream)
-                .collect(Collectors.toList());
-        if (fks.isEmpty()) {
-            return 0;
-        }
-
-        int sum = fks.size();
-        for (String fk: fks){
-            if (!checked.stream().anyMatch(c -> c.equalsIgnoreCase(fk))){
-                sum += getFkDepth(fk, checked);
+    /**
+     * Replays seed statements for the cleaned tables, or for all tables when the selection is null.
+     * Table ordering alone cannot preserve dependencies between interleaved rows.
+     */
+    private void restoreSeedStatements(Collection<String> tablesToRestore) throws SQLException {
+        for (Map.Entry<String, String> seed : seedStatements) {
+            if (tablesToRestore == null || tablesToRestore.stream().anyMatch(t -> isSameTable(seed.getKey(), t))) {
+                SqlScriptRunner.execCommand(getConnectionIfExist(), seed.getValue());
             }
         }
-
-        return sum;
     }
 
     /**
@@ -1110,8 +1048,8 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
             all.addAll(SqlScriptRunner.extractSql(dbSpecification.initSqlScript));
         }
         if (!all.isEmpty()){
-            // collect insert sql commands map, key is table name, and value is a list sql insert commands
-            tableInitSqlMap.putAll(SqlScriptRunner.extractSqlTableMap(all));
+            SqlScriptRunner.forEachSqlTableCommand(all, (table, command) ->
+                    seedStatements.add(new AbstractMap.SimpleImmutableEntry<>(table, command)));
             /*
                 comment out this for the moment
                 this clean is specified by user in driver for handling the case if any table needs to be skipped
@@ -2139,7 +2077,7 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
                     // all data will be reset
                     DbCleaner.clearDatabase(spec.connection, null, null, null, spec.dbType, true);
                     try {
-                        reAddAllInitSql();
+                        restoreSeedStatements(null);
                     } catch (SQLException e) {
                         throw new RuntimeException("Fail to process all specified initSqlScript "+e);
                     }
@@ -2156,7 +2094,7 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
 //                    spec.schemaNames.forEach(sp-> DbCleaner.clearDatabase(spec.connection, sp, null, tablesToClean, spec.dbType));
 
                 try {
-                    handleInitSqlInDbClean(tablesToClean, spec);
+                    restoreSeedStatements(tablesToClean);
                 } catch (SQLException e) {
                     throw new RuntimeException("Fail to execute the specified initSqlScript "+e);
                 }
