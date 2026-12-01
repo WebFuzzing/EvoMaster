@@ -15,7 +15,15 @@ internal class LinesTest {
         lines.add("return value;")
 
         assertEquals(
-            listOf("// first second third fourth", "int value = 7; // fifth sixth", "return value;"),
+            listOf(
+                "// first",
+                "// second",
+                "// third",
+                "// fourth",
+                "int value = 7; // fifth",
+                "// sixth",
+                "return value;"
+            ),
             lines.toString().trimEnd().lines()
         )
     }

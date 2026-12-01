@@ -143,12 +143,19 @@ class Lines(val format: OutputFormat) {
 
     fun addSingleCommentLine(line: String) {
         val commentToken = singleCommentLineToken()
-        add(commentToken + line.lineSequence().joinToString(" "))
+        // the line may contain line separators, so add the comment token to each resulting line.
+        line.lineSequence().forEach { add(commentToken + it) }
     }
 
     fun appendSingleCommentLine(line: String) {
         val commentToken = singleCommentLineToken()
-        append(commentToken + line.lineSequence().joinToString(" "))
+        // the line may contain line separators, so append the comment token to each resulting line.
+        line.lineSequence().forEachIndexed { index, string ->
+            if (index == 0)
+                append(commentToken + string)
+            else
+                add(commentToken + string)
+        }
     }
 
     override fun toString(): String {
