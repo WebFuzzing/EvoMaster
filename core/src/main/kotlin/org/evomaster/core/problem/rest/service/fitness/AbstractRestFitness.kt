@@ -1,5 +1,9 @@
 package org.evomaster.core.problem.rest.service.fitness
 
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.JsonMappingException
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.JsonNodeType
 import com.webfuzzing.commons.faults.DefinedFaultCategory
 import org.evomaster.test.utils.EMTestUtils
 import org.evomaster.client.java.controller.api.dto.ActionDto
@@ -71,6 +75,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import com.google.inject.Inject
+import org.evomaster.core.utils.JsonSupport
 import javax.ws.rs.ProcessingException
 import javax.ws.rs.client.Entity
 import javax.ws.rs.client.Invocation
@@ -119,7 +124,7 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
      */
     private lateinit var actionDefinitions: List<RestCallAction>
 
-//    @PostConstruct
+
     @StartService([Sampler::class])
     fun initBean(){
         schemaOracle = RestSchemaOracle((sampler as AbstractRestSampler).schemaHolder)
@@ -543,9 +548,6 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
                     }
             }
 
-        //body payload type in response
-        fv.coverTarget(idMapper.handleLocalTarget("RESPONSE_BODY_PAYLOAD_${call.id}_${result.getBodyType()}"))
-
         /*
             explicit targets for single example entries
          */
@@ -587,6 +589,57 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
 
             val target = idMapper.getNamedExampleId(call.id, e.key, status ?: 0)
             fv.coverTarget(idMapper.handleLocalTarget(target))
+        }
+
+        handleTargetsOnBodyResponse(fv, call, result)
+    }
+
+    private fun handleTargetsOnBodyResponse(
+        fv: FitnessValue,
+        call: RestCallAction,
+        result: RestCallResult
+    ) {
+        val status = result.getStatusCode()
+        val success = StatusGroup.G_2xx.isInGroup(status)
+
+        val prefix = "RESPONSE_BODY_PAYLOAD_${call.id}_"
+
+        //body payload type in response
+        fv.coverTarget(idMapper.handleLocalTarget("${prefix}TYPE_${result.getBodyType()}"))
+
+        if (success && result.getBodyType()?.isCompatible(MediaType.APPLICATION_JSON_TYPE) == true) {
+
+            val body = result.getBody()
+            if(body.isNullOrBlank()){
+                //TODO is this fine, or can be considered an issue?
+                return
+            }
+
+            val payload = try {
+                JsonSupport.JACKSON.readTree(body)
+            } catch (e: JsonProcessingException) {
+                log.warn("Failed in processing response body: ${e.message}")
+                return
+            } catch (e: JsonMappingException) {
+                //TODO likely would need a new fault category for this
+                return
+            }
+
+            if(payload == null){
+                //can this be possible?
+                log.warn("Read JSON is not blank, and parsing didn't crash. Still, marshalled payload was empty: $body")
+                return
+            }
+
+            if(payload.isArray){
+                val size = payload.size()
+
+                if(size == 0){
+                    fv.coverTarget(idMapper.handleLocalTarget("${prefix}ARRAY_EMPTY"))
+                } else {
+                    fv.coverTarget(idMapper.handleLocalTarget("${prefix}ARRAY_NOT_EMPTY"))
+                }
+            }
         }
     }
 
