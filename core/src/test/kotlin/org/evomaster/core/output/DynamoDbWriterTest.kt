@@ -12,6 +12,8 @@ import org.evomaster.core.search.action.EvaluatedDynamoDbAction
 import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
 import org.evomaster.core.search.gene.string.StringGene
+import org.evomaster.core.search.gene.wrapper.ChoiceGene
+import org.evomaster.core.search.gene.wrapper.NullableGene
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -165,6 +167,11 @@ class DynamoDbWriterTest {
         val positions = DynamoDbDtoUtils.fromPlainValue("positions", setOf("forward", "captain"))
         val jerseyNumbers = DynamoDbDtoUtils.fromPlainValue("jerseyNumbers", setOf(BigDecimal("10"), BigDecimal("30.5")))
         val coach = DynamoDbDtoUtils.fromPlainValue("coach", null)
+        val captainFromNull = DynamoDbInsertBuilder.buildDocumentGene("captainFromNull", coach) as NullableGene
+        val captainChoice = captainFromNull.gene as ChoiceGene<*>
+        captainChoice.selectActiveGene(2)
+        (captainChoice.activeGene() as BooleanGene).value = true
+        captainFromNull.isActive = true
         val action = DynamoDbAction(
             "WorldCupPlayers",
             listOf(
@@ -176,7 +183,8 @@ class DynamoDbWriterTest {
                 DynamoDbAttributeGene("squad", DynamoDbValueType.fromDto(document.type), DynamoDbInsertBuilder.buildDocumentGene("squad", document)),
                 DynamoDbAttributeGene("positions", DynamoDbValueType.fromDto(positions.type), DynamoDbInsertBuilder.buildDocumentGene("positions", positions)),
                 DynamoDbAttributeGene("jerseyNumbers", DynamoDbValueType.fromDto(jerseyNumbers.type), DynamoDbInsertBuilder.buildDocumentGene("jerseyNumbers", jerseyNumbers)),
-                DynamoDbAttributeGene("coach", DynamoDbValueType.fromDto(coach.type), DynamoDbInsertBuilder.buildDocumentGene("coach", coach))
+                DynamoDbAttributeGene("coach", DynamoDbValueType.fromDto(coach.type), DynamoDbInsertBuilder.buildDocumentGene("coach", coach)),
+                DynamoDbAttributeGene("captainFromNull", DynamoDbValueType.NULL, captainFromNull)
             )
         )
         action.setLocalId("world-cup-round-trip")
@@ -219,5 +227,6 @@ class DynamoDbWriterTest {
         assertEquals(positions, attributes.getValue("positions"))
         assertEquals(jerseyNumbers, attributes.getValue("jerseyNumbers"))
         assertEquals(coach, attributes.getValue("coach"))
+        assertEquals(DynamoDbDtoUtils.fromPlainValue("captainFromNull", true), attributes.getValue("captainFromNull"))
     }
 }

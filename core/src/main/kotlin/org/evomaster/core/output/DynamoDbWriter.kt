@@ -4,10 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.apache.commons.text.StringEscapeUtils
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbAttributeValueDto
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbValueTypeDto
-import org.evomaster.core.database.dynamodb.DynamoDbValueType
 import org.evomaster.core.search.action.EvaluatedDynamoDbAction
-import org.evomaster.core.search.gene.BooleanGene
-import org.evomaster.core.search.gene.numeric.BigDecimalGene
 
 /**
  * Generates DynamoDB initialization code for emitted tests.
@@ -46,42 +43,13 @@ object DynamoDbWriter {
             lines.add(".insertInto(\"${escape(action.tableName, format)}\")")
             action.attributes.forEach { attribute ->
                 val name = "\"${escape(attribute.attributeName, format)}\""
-                val value = when (attribute.type) {
-                    DynamoDbValueType.MAP,
-                    DynamoDbValueType.LIST,
-                    DynamoDbValueType.STRING_SET,
-                    DynamoDbValueType.NUMBER_SET,
-                    DynamoDbValueType.NULL -> {
-                        val ddbJson = ddbJsonMapper.writeValueAsString(toDynamoDbJsonNode(attribute.toDto()))
-                        "\"${escape(ddbJson, format)}\""
-                    }
-                    DynamoDbValueType.STRING -> {
-                        val raw = attribute.gene.getValueAsRawString()
-                        val literal = "'${raw.replace("'", "''")}'"
-                        "\"${escape(literal, format)}\""
-                    }
-                    DynamoDbValueType.NUMBER -> {
-                        val raw = (attribute.gene as? BigDecimalGene)?.value?.toPlainString()
-                            ?: attribute.gene.getValueAsRawString()
-                        "\"${escape(raw, format)}\""
-                    }
-                    DynamoDbValueType.BOOLEAN -> {
-                        val raw = (attribute.gene as? BooleanGene)?.value?.toString()
-                            ?: attribute.gene.getValueAsRawString()
-                        "\"$raw\""
-                    }
+                val dto = attribute.toDto()
+                val (method, value) = when (dto.type) {
+                    DynamoDbValueTypeDto.STRING -> "d" to "'${dto.value.replace("'", "''")}'"
+                    DynamoDbValueTypeDto.NUMBER, DynamoDbValueTypeDto.BOOLEAN -> "d" to dto.value
+                    else -> "ddbJson" to ddbJsonMapper.writeValueAsString(toDynamoDbJsonNode(dto))
                 }
-                val method = when (attribute.type) {
-                    DynamoDbValueType.MAP,
-                    DynamoDbValueType.LIST,
-                    DynamoDbValueType.STRING_SET,
-                    DynamoDbValueType.NUMBER_SET,
-                    DynamoDbValueType.NULL -> "ddbJson"
-                    DynamoDbValueType.STRING,
-                    DynamoDbValueType.NUMBER,
-                    DynamoDbValueType.BOOLEAN -> "d"
-                }
-                lines.add(".$method($name, $value)")
+                lines.add(".$method($name, \"${escape(value, format)}\")")
             }
         }
         lines.add(".dtos()")

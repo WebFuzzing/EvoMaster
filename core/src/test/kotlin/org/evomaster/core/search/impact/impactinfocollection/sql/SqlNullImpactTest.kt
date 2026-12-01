@@ -8,6 +8,7 @@ import org.evomaster.core.search.impact.impactinfocollection.GeneImpactTest
 import org.evomaster.core.search.impact.impactinfocollection.ImpactOptions
 import org.evomaster.core.search.impact.impactinfocollection.MutatedGeneWithContext
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
 
 /**
  * created by manzh on 2019-10-09
@@ -33,6 +34,14 @@ class SqlNullImpactTest : GeneImpactTest() {
         }
 
         return MutatedGeneWithContext(current = geneToMutate, previous = original,)
+    }
+
+    @Test
+    fun syncsWithoutPreviousGene() {
+        val gene = NullableGene("nullable", IntegerGene("value"))
+        val impact = NullableImpact("nullable", gene)
+
+        assertDoesNotThrow { impact.syncImpact(previous = null, current = gene) }
     }
 
     @Test

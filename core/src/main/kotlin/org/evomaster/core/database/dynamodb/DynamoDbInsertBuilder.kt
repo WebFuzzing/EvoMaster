@@ -22,9 +22,9 @@ import org.evomaster.core.search.gene.datetime.TimeOffsetGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
 import org.evomaster.core.search.gene.numeric.IntegerGene
 import org.evomaster.core.search.gene.numeric.LongGene
-import org.evomaster.core.search.gene.placeholder.ImmutableDataHolderGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.gene.wrapper.ChoiceGene
+import org.evomaster.core.search.gene.wrapper.NullableGene
 import org.evomaster.core.search.gene.wrapper.OptionalGene
 import org.evomaster.core.search.service.Randomness
 import java.math.BigDecimal
@@ -191,7 +191,8 @@ object DynamoDbInsertBuilder {
      * Builds an EvoMaster gene tree from a composite, set, or null DynamoDB attribute DTO.
      * Maps use fixed-key [ObjectGene]s, lists (including empty `[]`) use mutable-size [HeterogeneousListGene]s
      * protecting inferred seed elements via `minSize`, string/number sets use [ProtectedUniqueArrayGene]s
-     * preventing empty sets and duplicates, and nulls use [ImmutableDataHolderGene].
+     * preventing empty sets and duplicates. Null seeds start with an inactive [NullableGene]
+     * that can evolve into a string, number, or boolean.
      */
     fun buildDocumentGene(name: String, dto: DynamoDbAttributeValueDto): Gene {
         fun build(currentName: String, currentDto: DynamoDbAttributeValueDto): Gene {
@@ -207,19 +208,11 @@ object DynamoDbInsertBuilder {
                     val elements = currentDto.listValue?.mapIndexed { index, childDto ->
                         build("${currentName}_$index", childDto)
                     } ?: emptyList()
-                    val listTemplate = ChoiceGene(
-                        "${currentName}_template",
-                        listOf(
-                            StringGene("${currentName}_s"),
-                            BigDecimalGene("${currentName}_n"),
-                            BooleanGene("${currentName}_b")
-                        )
-                    )
                     HeterogeneousListGene(
                         name = currentName,
                         elements = elements,
                         isFixed = false,
-                        template = listTemplate,
+                        template = buildScalarChoice(currentName, "${currentName}_template"),
                         minSize = elements.size,
                         maxSize = elements.size + ArrayGene.MAX_SIZE
                     )
@@ -265,7 +258,7 @@ object DynamoDbInsertBuilder {
                     )
                 }
                 DynamoDbValueTypeDto.NULL, null -> {
-                    ImmutableDataHolderGene(currentName, "null", inQuotes = false)
+                    NullableGene(currentName, buildScalarChoice(currentName), isActive = false)
                 }
                 DynamoDbValueTypeDto.STRING -> {
                     StringGene(currentName, currentDto.value ?: "")
@@ -282,6 +275,12 @@ object DynamoDbInsertBuilder {
 
         return build(name, dto)
     }
+
+    /** Builds the scalar alternatives used for list growth and null mutations. */
+    private fun buildScalarChoice(name: String, choiceName: String = name): ChoiceGene<Gene> = ChoiceGene(
+        choiceName,
+        listOf(StringGene("${name}_s"), BigDecimalGene("${name}_n"), BooleanGene("${name}_b"))
+    )
 
     /**
      * Builds a formatted gene or fallback [StringGene] for a DynamoDB string attribute.
