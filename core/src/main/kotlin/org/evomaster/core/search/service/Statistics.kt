@@ -148,7 +148,7 @@ class Statistics : SearchListener {
     // redis heuristic evaluation statistic
     private var redisHeuristicEvaluationSuccessCount = 0
     private var redisHeuristicEvaluationFailureCount = 0
-    private val redisDocumentsAverageCalculator = IncrementalAverage()
+    private val redisKeysAverageCalculator = IncrementalAverage()
 
     // DynamoDB heuristic evaluation statistics
     private var dynamoDbHeuristicEvaluationSuccessCount = 0
@@ -361,8 +361,9 @@ class Statistics : SearchListener {
         mongoDocumentsAverageCalculator.addValue(numberOfEvaluatedDocuments)
     }
 
-    fun reportNumberOfEvaluatedDocumentsForRedisHeuristic(numberOfEvaluatedDocuments: Int) {
-        redisDocumentsAverageCalculator.addValue(numberOfEvaluatedDocuments)
+    /** Records the number of keys inspected by one Redis heuristic evaluation. */
+    fun reportNumberOfEvaluatedKeysForRedisHeuristic(numberOfEvaluatedKeys: Int) {
+        redisKeysAverageCalculator.addValue(numberOfEvaluatedKeys)
     }
 
     /** Records the number of items inspected by one DynamoDB heuristic evaluation. */
@@ -548,9 +549,11 @@ class Statistics : SearchListener {
 
     fun averageNumberOfEvaluatedDocumentsForMongoHeuristics(): Double = mongoDocumentsAverageCalculator.mean
 
+    /** Returns the total number of Redis heuristic evaluations. */
     fun getRedisHeuristicsEvaluationCount(): Int = redisHeuristicEvaluationSuccessCount + redisHeuristicEvaluationFailureCount
 
-    fun averageNumberOfEvaluatedDocumentsForRedisHeuristics(): Double = redisDocumentsAverageCalculator.mean
+    /** Returns the average number of keys inspected by Redis heuristics. */
+    fun averageNumberOfEvaluatedKeysForRedisHeuristics(): Double = redisKeysAverageCalculator.mean
 
     /** Returns the total number of DynamoDB heuristic evaluations. */
     fun getDynamoDbHeuristicsEvaluationCount(): Int =
@@ -718,6 +721,11 @@ class Statistics : SearchListener {
             // statistics info for Mongo Heuristics
             add(Pair("averageNumberOfEvaluatedDocumentsForMongoHeuristics","${averageNumberOfEvaluatedDocumentsForMongoHeuristics()}"))
             add(Pair("mongoHeuristicsEvaluationCount","${getMongoHeuristicsEvaluationCount()}"))
+
+            // statistics info for Redis Heuristics
+            add(Pair("averageNumberOfEvaluatedKeysForRedisHeuristics","${averageNumberOfEvaluatedKeysForRedisHeuristics()}"))
+            add(Pair("redisHeuristicsEvaluationFailures","$redisHeuristicEvaluationFailureCount"))
+            add(Pair("redisHeuristicsEvaluationCount","${getRedisHeuristicsEvaluationCount()}"))
 
             // statistics info for DynamoDB Heuristics
             add(Pair("averageNumberOfEvaluatedItemsForDynamoDbHeuristics",

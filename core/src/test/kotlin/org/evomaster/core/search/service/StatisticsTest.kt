@@ -32,7 +32,7 @@ class StatisticsTest {
     /**
      * The statistics an AsyncAPI run would write, with a driver that is instrumented and says so.
      */
-    private fun asyncApiStatistics(vararg options: String): Map<String, String> {
+    private fun asyncApiStatistics(vararg options: String, report: (Statistics) -> Unit = {}): Map<String, String> {
 
         RestActionBuilderV3.cleanCache()
 
@@ -54,6 +54,7 @@ class StatisticsTest {
 
         val archive = injector.getInstance(Key.get(object : TypeLiteral<Archive<AsyncApiIndividual>>() {}))
         val statistics = injector.getInstance(Statistics::class.java)
+        report(statistics)
 
         return statistics.getData(archive.extractSolution()).associate { it.header to it.element }
     }
@@ -94,6 +95,25 @@ class StatisticsTest {
 
         assertEquals(3, statistics.getMongoHeuristicsEvaluationCount())
         assertEquals((10 + 20 + 30).toDouble() / 3, statistics.averageNumberOfEvaluatedDocumentsForMongoHeuristics())
+    }
+
+    @Test
+    fun testRedisHeuristicsStatisticsAreReported() {
+
+        val data = asyncApiStatistics("--blackBox=false") { statistics ->
+            statistics.reportNumberOfEvaluatedKeysForRedisHeuristic(10)
+            statistics.reportNumberOfEvaluatedKeysForRedisHeuristic(20)
+            statistics.reportNumberOfEvaluatedKeysForRedisHeuristic(30)
+
+            repeat(2) {
+                statistics.reportRedisHeuristicEvaluationSuccess()
+            }
+            statistics.reportRedisHeuristicEvaluationFailure()
+        }
+
+        assertEquals("20.0", data["averageNumberOfEvaluatedKeysForRedisHeuristics"])
+        assertEquals("1", data["redisHeuristicsEvaluationFailures"])
+        assertEquals("3", data["redisHeuristicsEvaluationCount"])
     }
 
     @Test

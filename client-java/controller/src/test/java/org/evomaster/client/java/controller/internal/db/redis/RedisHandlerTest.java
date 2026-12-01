@@ -220,6 +220,7 @@ class RedisHandlerTest {
 
         assertEquals(2, metrics.getNumberOfEvaluatedKeys(), "other:1 is outside the index prefix");
         assertEquals(H_MIN_VALUE, metrics.getDistance(), 1e-6);
+        assertFalse(metrics.isEvaluationFailure());
     }
 
     @Test
@@ -311,6 +312,7 @@ class RedisHandlerTest {
 
         assertEquals(H_MAX_VALUE, metrics.getDistance(), 1e-6);
         assertEquals(0, metrics.getNumberOfEvaluatedKeys());
+        assertTrue(metrics.isEvaluationFailure());
     }
 
     @Test
@@ -318,6 +320,7 @@ class RedisHandlerTest {
         RedisDistanceWithMetrics metrics = evaluateSingle(ftSearch("*")).getRedisDistanceWithMetrics();
 
         assertEquals(H_MAX_VALUE, metrics.getDistance(), 1e-6);
+        assertTrue(metrics.isEvaluationFailure());
     }
 
     // ---------------------------------------------------------------------------------------
