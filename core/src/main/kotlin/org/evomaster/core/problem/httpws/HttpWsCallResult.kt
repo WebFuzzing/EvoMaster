@@ -237,7 +237,9 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
         STATUS_CODE,
         BODY,
         BODY_TYPE,
-        ERROR_MESSAGE //,
+        ERROR_MESSAGE,
+        WWW_AUTHENTICATE,
+        UPGRADE
         // do not consider the following fields in flakiness handling
 //        TOO_LARGE_BODY,
 //        INFINITE_LOOP,
@@ -299,7 +301,7 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
                 val baseline = spec.extract(this)
                 val observed = spec.extract(other)
 
-                if (observed != null && observed != baseline) {
+                if (observed != baseline) {
                     spec.field to observed
                 } else {
                     null
@@ -533,7 +535,9 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
         ResponseFieldSpec(ResponseField.STATUS_CODE) { it.getStatusCode()?.toString() },
         ResponseFieldSpec(ResponseField.BODY) { it.getBody() },
         ResponseFieldSpec(ResponseField.BODY_TYPE) { it.getBodyType()?.toString() },
-        ResponseFieldSpec(ResponseField.ERROR_MESSAGE) { it.getErrorMessage() }//,
+        ResponseFieldSpec(ResponseField.ERROR_MESSAGE) { it.getErrorMessage() },
+        ResponseFieldSpec(ResponseField.WWW_AUTHENTICATE) { it.getHeader("www-authenticate") },
+        ResponseFieldSpec(ResponseField.UPGRADE) { it.getHeader("upgrade") }
 //        ResponseFieldSpec(ResponseField.TOO_LARGE_BODY) { it.getTooLargeBody().toString() },
 //        ResponseFieldSpec(ResponseField.INFINITE_LOOP) { it.getInfiniteLoop().toString() },
 //        ResponseFieldSpec(ResponseField.TIMEDOUT) { it.getTimedout().toString() },

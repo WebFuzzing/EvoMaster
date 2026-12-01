@@ -1044,10 +1044,12 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
             addAssertionOnHeader(lines, "allow", res.getHeader("allow"), true, responseVariableName)
         }
         if(status == 401){
-            addAssertionOnHeader(lines, "www-authenticate", res.getHeader("www-authenticate"), false, responseVariableName)
+            addAssertionOnHeader(lines, "www-authenticate", res.getHeader("www-authenticate"),
+                res.hasFlakyField(HttpWsCallResult.ResponseField.WWW_AUTHENTICATE), responseVariableName)
         }
         if(status == 426) {
-            addAssertionOnHeader(lines, "upgrade", res.getHeader("upgrade"), false, responseVariableName)
+            addAssertionOnHeader(lines, "upgrade", res.getHeader("upgrade"),
+                res.hasFlakyField(HttpWsCallResult.ResponseField.UPGRADE), responseVariableName)
         }
     }
 
