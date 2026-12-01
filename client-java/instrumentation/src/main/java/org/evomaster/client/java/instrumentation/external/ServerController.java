@@ -11,7 +11,7 @@ import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
 
@@ -42,13 +42,13 @@ public class ServerController {
      * outlives the SUT process: when the SUT is restarted, the new process gets the same mapping, so it
      * keeps answering for the ids the EvoMaster core already knows.
      */
-    private final Map<String, Integer> knownIds = new HashMap<>();
+    private final Map<String, Integer> knownIds = new LinkedHashMap<>();
 
     /**
      * The reverse of {@link #knownIds}: numeric id to the descriptive id of its target. Used to detect a
      * numeric id being reported for two different targets.
      */
-    private final Map<Integer, String> knownTargets = new HashMap<>();
+    private final Map<Integer, String> knownTargets = new LinkedHashMap<>();
 
     public synchronized int startServer() {
 
@@ -89,7 +89,7 @@ public class ServerController {
             out = new ObjectOutputStream(socket.getOutputStream());
             in = new ObjectInputStream(socket.getInputStream());
 
-            out.writeObject(new HashMap<>(knownIds));
+            out.writeObject(new LinkedHashMap<>(knownIds));
             out.reset();
             out.flush();
 
