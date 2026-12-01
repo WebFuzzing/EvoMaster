@@ -883,7 +883,7 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
 //            }
 ////            }
 
-            Set<String> tableDataToInit = null;
+            Set<String> tableDataToInit = Collections.emptySet();
             if (!accessedTables.isEmpty()){
                 //List<String> tablesToClean = new ArrayList<>();
                 List<String> tablesToClean = getTablesToClean(accessedTables);

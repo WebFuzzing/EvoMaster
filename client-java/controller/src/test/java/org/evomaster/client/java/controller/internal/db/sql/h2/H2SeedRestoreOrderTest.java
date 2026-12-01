@@ -1,6 +1,7 @@
 package org.evomaster.client.java.controller.internal.db.sql.h2;
 
 import org.evomaster.client.java.controller.internal.SutController;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -17,6 +18,21 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class H2SeedRestoreOrderTest {
+
+    @Test
+    void smartCleanDoesNotReplaySeedsWhenNoTableWasAccessed() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:restore_" + UUID.randomUUID(), "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE LOCATIONS(ID INT PRIMARY KEY)");
+            SutController controller = new DatabaseFakeH2SutController(connection, "INSERT INTO LOCATIONS VALUES (1);");
+            controller.registerOrExecuteInitSqlCommandsIfNeeded();
+            controller.cleanAccessedTables();
+            try (ResultSet result = statement.executeQuery("SELECT ID FROM LOCATIONS")) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1));
+            }
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
