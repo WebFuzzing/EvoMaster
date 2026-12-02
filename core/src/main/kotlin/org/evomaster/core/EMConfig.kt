@@ -984,6 +984,13 @@ class EMConfig {
         if(namingStrategy == NamingStrategy.LLM && !llm){
             throw ConfigProblemException("Naming strategy LLM require the setup and use of an LLM")
         }
+
+        if (testSuiteLifecycle == TestSuiteLifecycle.SHARED_SUT){
+            if (blackBox)
+                throw ConfigProblemException("'SHARED_SUT' should be set only in white-box mode.")
+            if (!outputFormat.isJUnit())
+                throw ConfigProblemException("'SHARED_SUT' should be set only for JUnit 4 or JUnit 5 output format.")
+        }
     }
 
     private fun checkPropertyConstraints(m: KMutableProperty<*>) {
