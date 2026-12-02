@@ -266,6 +266,35 @@ class TestSuiteWriter {
         containsDtos = dtoWriter.containsDtos()
     }
 
+    /**
+     * Writes one shared base file and returns its generated code. The other files are the
+     * generated suites, which extend this base. For Java the structure is:
+     *
+     * ```java
+     * // Example_SharedSutBase.java (for a solution named Example)
+     * @ExtendWith(Example_SharedSutBase.SharedSutExtension.class)
+     * public class Example_SharedSutBase {
+     *     // Shared controller, base URL, and other lifecycle state.
+     *     public static void initClass() { ... } // Starts the SUT and supporting services.
+     *     public static void tearDown() { ... }  // Stops them.
+     *     @BeforeEach public void initTest() { ... } // Resets state before each test.
+     *
+     *     public static class SharedSutExtension implements BeforeAllCallback {
+     *         // The root store creates one CloseableResource, which calls initClass()
+     *         // when created and tearDown() when the root execution ends.
+     *     }
+     * }
+     *
+     * // Each generated suite is in its own file.
+     * public class GeneratedSuite extends Example_SharedSutBase {
+     *     // Generated test methods.
+     * }
+     * ```
+     *
+     * Kotlin output has the same structure in `.kt` files, with an open base class
+     * and lifecycle state and methods in its companion object. The extension is nested
+     * in the base file; it is not written as a separate file.
+     */
     fun writeBaseTestForJunit5(
         solution: Solution<*>,
         name: TestSuiteFileName,
