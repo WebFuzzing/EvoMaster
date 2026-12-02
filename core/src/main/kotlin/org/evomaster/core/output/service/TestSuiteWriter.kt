@@ -30,6 +30,7 @@ import org.evomaster.test.utils.EMTestUtils
 import org.evomaster.test.utils.SeleniumEMUtils
 import org.evomaster.test.utils.js.JsLoader
 import org.evomaster.test.utils.py.PyLoader
+import org.junit.runners.Suite
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -109,6 +110,22 @@ class TestSuiteWriter {
     @Inject
     private lateinit var statistics: Statistics
 
+    fun writeSuites(suites: List<TestSuiteCode>) {
+        suites.forEach { suite -> writeTests(suite) }
+    }
+
+    fun writeSharedSutSuites(suites: List<TestSuiteCode>){
+        val format = config.outputFormat
+        if (!format.isJUnit())
+            throw IllegalArgumentException("Only JUnit suites can be written with shared sut settings.")
+
+        if (format.isJUnit4()){
+            writeSharedSutSuitesForJunit4(suites)
+        }else if (format.isJUnit5()){
+            writeSharedSutSuitesForJunit5(suites)
+        }
+    }
+
     fun writeTests(testSuiteCode: TestSuiteCode){
         saveToDisk(testSuiteCode.code, Paths.get(config.outputFolder, testSuiteCode.testSuitePath))
     }
@@ -140,6 +157,13 @@ class TestSuiteWriter {
 
     }
 
+    fun writeSharedSutSuitesForJunit4(suites: List<TestSuiteCode>){
+        TODO()
+    }
+
+    fun writeSharedSutSuitesForJunit5(suites: List<TestSuiteCode>){
+        TODO()
+    }
 
     fun convertToCompilableTestCode(
         solution: Solution<*>,
