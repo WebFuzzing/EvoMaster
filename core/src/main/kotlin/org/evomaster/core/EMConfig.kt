@@ -1602,7 +1602,7 @@ class EMConfig {
     }
 
     @Experimental
-    @Cfg("Specify how the SUT lifecycle is managed across generated test cases.")
+    @Cfg("Specify how the SUT lifecycle is managed across generated test cases. Note that SHARED_SUT is currently supported only for JUnit 4 and JUnit 5 output formats.")
     var testSuiteLifecycle = TestSuiteLifecycle.SELF_CONTAINED
 
     @Experimental
