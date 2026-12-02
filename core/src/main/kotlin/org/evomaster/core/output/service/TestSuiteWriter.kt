@@ -158,6 +158,13 @@ class TestSuiteWriter {
 
     }
 
+    /**
+     * Writes the test classes, a base that resets the SUT before each test, and an aggregate
+     * suite that starts and stops the SUT once. [solution] covers all split test classes.
+     *
+     * Select only the aggregate in Maven Surefire to run its lifecycle and avoid running
+     * the test classes twice: `mvn -Dtest=Example_SharedSutSuite test`.
+     */
     fun writeSharedSutSuitesForJunit4(suites: List<TestSuiteCode>, solution: Solution<*>, controllerName: String?, controllerInput: String?, timestamp: String = ""){
         if (suites.isEmpty()) return
         val base = sharedBaseName(solution)
