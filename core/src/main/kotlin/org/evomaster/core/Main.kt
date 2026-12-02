@@ -813,7 +813,7 @@ class Main {
                     snapshotTimestamp,
                     controllerInfoDto?.fullName,
                     controllerInfoDto?.executableFullPath,
-                    if (config.testSuiteLifecycle == EMConfig.TestSuiteLifecycle.SHARED_SUT && config.outputFormat.isJUnit5())
+                    if (config.testSuiteLifecycle == EMConfig.TestSuiteLifecycle.SHARED_SUT && config.outputFormat.isJUnit())
                         writer.sharedBaseName(solution) else null
                 )
             }

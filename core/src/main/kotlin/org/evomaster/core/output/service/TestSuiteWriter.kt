@@ -121,7 +121,7 @@ class TestSuiteWriter {
             throw IllegalArgumentException("Only JUnit suites can be written with shared sut settings.")
 
         if (format.isJUnit4()){
-            writeSharedSutSuitesForJunit4(suites, solution)
+            writeSharedSutSuitesForJunit4(suites, solution, controllerName, controllerInput, timestamp)
         }else if (format.isJUnit5()){
             writeSharedSutSuitesForJunit5(suites, solution, controllerName, controllerInput, timestamp)
         }
@@ -158,8 +158,53 @@ class TestSuiteWriter {
 
     }
 
-    fun writeSharedSutSuitesForJunit4(suites: List<TestSuiteCode>, solution: Solution<*>){
-        TODO()
+    fun writeSharedSutSuitesForJunit4(suites: List<TestSuiteCode>, solution: Solution<*>, controllerName: String?, controllerInput: String?, timestamp: String = ""){
+        if (suites.isEmpty()) return
+        val base = sharedBaseName(solution)
+        writeSharedBase(solution, base, timestamp, controllerName, controllerInput)
+        writeSuites(suites)
+        writeSharedJunit4Suite(solution, suites, base)
+    }
+
+    /** JUnit 4 suites must be run through this aggregate to share one SUT lifecycle. */
+    private fun writeSharedJunit4Suite(solution: Solution<*>, suites: List<TestSuiteCode>, base: TestSuiteFileName) {
+        val name = TestSuiteFileName(solution.getFileName().name + "_SharedSutSuite")
+        val lines = Lines(config.outputFormat)
+        if (name.hasPackage()) {
+            addStatement("package ${name.getPackage()}", lines)
+            lines.addEmpty()
+        }
+        listOf("org.junit.BeforeClass", "org.junit.AfterClass", "org.junit.runner.RunWith", "org.junit.runners.Suite")
+            .forEach { addImport(it, lines) }
+        lines.addEmpty()
+        lines.addSingleCommentLine("Run this suite to execute the generated tests with one shared SUT lifecycle.")
+        val suiteClasses = suites.joinToString(", ") {
+            if (config.outputFormat.isJava()) "${it.testSuiteName}.class" else "${it.testSuiteName}::class"
+        }
+        if (config.outputFormat.isJava()) {
+            lines.add("@RunWith(Suite.class)")
+            lines.add("@Suite.SuiteClasses({$suiteClasses})")
+            lines.add("public class ${name.getClassName()} {")
+            lines.indent()
+            lines.add("@BeforeClass public static void startSharedSut() { ${base.name}.initClass(); }")
+            lines.add("@AfterClass public static void stopSharedSut() { ${base.name}.tearDown(); }")
+            lines.deindent()
+            lines.add("}")
+        } else {
+            lines.add("@RunWith(Suite::class)")
+            lines.add("@Suite.SuiteClasses($suiteClasses)")
+            lines.add("class ${name.getClassName()} {")
+            lines.indent()
+            lines.add("companion object {")
+            lines.indent()
+            lines.add("@BeforeClass @JvmStatic fun startSharedSut() { ${base.name}.initClass() }")
+            lines.add("@AfterClass @JvmStatic fun stopSharedSut() { ${base.name}.tearDown() }")
+            lines.deindent()
+            lines.add("}")
+            lines.deindent()
+            lines.add("}")
+        }
+        saveToDisk(lines.toString(), getTestSuitePath(name, config))
     }
 
     fun writeSharedSutSuitesForJunit5(suites: List<TestSuiteCode>, solution: Solution<*>, controllerName: String?, controllerInput: String?, timestamp: String = ""){
@@ -303,13 +348,16 @@ class TestSuiteWriter {
         controllerInput: String?
     ): TestSuiteCode {
         require(config.outputFormat.isJUnit5()) { "The shared test base requires JUnit 5 output." }
+        return writeSharedBase(solution, name, timestamp, controllerName, controllerInput)
+    }
 
+    private fun writeSharedBase(solution: Solution<*>, name: TestSuiteFileName, timestamp: String, controllerName: String?, controllerInput: String?): TestSuiteCode {
         val lines = Lines(config.outputFormat)
         header(solution, name, lines, timestamp, controllerName, isBaseClass = true)
         lines.indent()
         classFields(lines, config.outputFormat)
         beforeAfterMethods(solution, controllerName, controllerInput, lines, config.outputFormat, name, sharedBase = true)
-        sharedSutExtension(lines, name)
+        if (config.outputFormat.isJUnit5()) sharedSutExtension(lines, name)
         lines.deindent()
         footer(lines)
 
@@ -585,13 +633,6 @@ class TestSuiteWriter {
                 addImport("org.junit.jupiter.api.extension.BeforeAllCallback", lines)
                 addImport("org.junit.jupiter.api.extension.ExtensionContext", lines)
             }
-            if (baseName != null && format.isKotlin()) {
-                val declarations = Lines(format)
-                staticVariables(null, null, declarations, solution)
-                Regex("(?m)^\\s*(?:private\\s+)?(?:lateinit\\s+|const\\s+)?(?:val|var|fun)\\s+(\\w+)")
-                    .findAll(declarations.toString()).map { it.groupValues[1] }.distinct()
-                    .forEach { addImport("${baseName.name}.Companion.$it", lines) }
-            }
             if (config.useTestMethodOrder) {
                 addImport("org.junit.jupiter.api.MethodOrderer", lines)
                 addImport("org.junit.jupiter.api.TestMethodOrder", lines)
@@ -603,6 +644,13 @@ class TestSuiteWriter {
             addImport("org.junit.Before", lines)
             addImport("org.junit.Test", lines)
             addImport("org.junit.Assert.*", lines, true)
+        }
+        if (baseName != null && format.isKotlin()) {
+            val declarations = Lines(format)
+            staticVariables(null, null, declarations, solution)
+            Regex("(?m)^\\s*(?:private\\s+)?(?:lateinit\\s+|const\\s+)?(?:val|var|fun)\\s+(\\w+)")
+                .findAll(declarations.toString()).map { it.groupValues[1] }.distinct()
+                .forEach { addImport("${baseName.name}.Companion.$it", lines) }
         }
 
         if (format.isJava()) {
@@ -1359,7 +1407,7 @@ class TestSuiteWriter {
 
         val format = config.outputFormat
 
-        if (isBaseClass) {
+        if (isBaseClass && format.isJUnit5()) {
             if (format.isJava()) lines.add("@ExtendWith(${name.getClassName()}.SharedSutExtension.class)")
             else lines.add("@ExtendWith(${name.getClassName()}.SharedSutExtension::class)")
             lines.addEmpty()
