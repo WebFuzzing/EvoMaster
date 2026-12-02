@@ -812,13 +812,17 @@ class Main {
                     it.getFileName(),
                     snapshotTimestamp,
                     controllerInfoDto?.fullName,
-                    controllerInfoDto?.executableFullPath
+                    controllerInfoDto?.executableFullPath,
+                    if (config.testSuiteLifecycle == EMConfig.TestSuiteLifecycle.SHARED_SUT && config.outputFormat.isJUnit5())
+                        writer.sharedBaseName(solution) else null
                 )
             }
 
             when(config.testSuiteLifecycle){
                 EMConfig.TestSuiteLifecycle.SELF_CONTAINED -> writer.writeSuites(suites)
-                EMConfig.TestSuiteLifecycle.SHARED_SUT -> writer.writeSharedSutSuites(suites)
+                EMConfig.TestSuiteLifecycle.SHARED_SUT -> writer.writeSharedSutSuites(
+                    suites, solution, controllerInfoDto?.fullName, controllerInfoDto?.executableFullPath, snapshotTimestamp
+                )
             }
 
             if (config.problemType == EMConfig.ProblemType.RPC) {

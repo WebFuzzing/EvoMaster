@@ -9,6 +9,7 @@ import org.evomaster.core.BaseModule
 import org.evomaster.core.EMConfig
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.output.Termination
+import org.evomaster.core.output.TestSuiteFileName
 import org.evomaster.core.output.compiler.CompilerForTestGenerated
 import org.evomaster.core.problem.rest.data.RestIndividual
 import org.evomaster.core.problem.rest.service.CallGraphService
@@ -16,12 +17,73 @@ import org.evomaster.core.search.Solution
 import org.evomaster.test.utils.py.PyLoader
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
+import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder
+import org.junit.platform.launcher.core.LauncherFactory
+import org.junit.platform.launcher.listeners.SummaryGeneratingListener
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
 
 class TestSuiteWriterTest{
+
+    @Test
+    fun testSharedSutBaseAndSuitesCompile() {
+        for (format in listOf(OutputFormat.JAVA_JUNIT_5, OutputFormat.KOTLIN_JUNIT_5)) {
+            val injector = getInjector()
+            val config = injector.getInstance(EMConfig::class.java)
+            config.outputFormat = format
+            config.outputFolder = "$baseTargetFolder/shared_$format"
+            val pkg = if (format.isJava()) "sharedjava" else "sharedkotlin"
+            config.outputFilePrefix = "$pkg.SharedTest"
+            config.outputFileSuffix = ""
+            config.testSuiteLifecycle = EMConfig.TestSuiteLifecycle.SHARED_SUT
+            val solution = getEmptySolution(config)
+            val writer = injector.getInstance(TestSuiteWriter::class.java)
+            val baseName = writer.sharedBaseName(solution)
+            val suites = listOf("First", "Second").map { suffix ->
+                writer.convertToCompilableTestCode(
+                    solution, TestSuiteFileName("$pkg.$suffix"), "", FakeController::class.qualifiedName, null, baseName
+                )
+            }
+            val folder = File(config.outputFolder)
+            folder.deleteRecursively()
+            writer.writeSharedSutSuites(suites, solution, FakeController::class.qualifiedName, null)
+
+            suites.forEach { suite ->
+                val file = File(folder, suite.testSuitePath)
+                val test = if (format.isJava())
+                    "@Test public void generatedTest() { assertNotNull(controller); assertNotNull(baseUrlOfSut); }"
+                else
+                    "@Test fun generatedTest() { assertNotNull(controller); assertNotNull(baseUrlOfSut) }"
+                val source = file.readText()
+                val end = source.lastIndexOf('}')
+                file.writeText(source.substring(0, end) + "    $test\n" + source.substring(end))
+            }
+
+            val base = File(folder, baseName.getAsPath(format)).readText()
+            assertTrue(base.contains("getOrComputeIfAbsent"))
+            assertTrue(base.contains("resetStateOfSUT()"))
+            assertTrue(suites.all { !it.code.contains("startSut()") && !it.code.contains("stopSut()") })
+            CompilerForTestGenerated.compile(format, folder, File("target/test-classes"))
+
+            FakeController.starts = 0
+            FakeController.stops = 0
+            FakeController.resets = 0
+            val request = LauncherDiscoveryRequestBuilder.request()
+                .selectors(selectClass("$pkg.First"), selectClass("$pkg.Second"))
+                .build()
+            val listener = SummaryGeneratingListener()
+            LauncherFactory.create().execute(request, listener)
+            assertEquals(0L, listener.summary.testsFailedCount, listener.summary.failures.toString())
+            assertEquals(2L, listener.summary.testsSucceededCount)
+            assertEquals(1, FakeController.starts)
+            assertEquals(1, FakeController.stops)
+            assertEquals(2, FakeController.resets)
+        }
+    }
 
     /*
         Generated files during the tests should always be somewhere
