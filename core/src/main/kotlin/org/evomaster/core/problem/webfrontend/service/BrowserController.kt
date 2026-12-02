@@ -8,6 +8,7 @@ import org.evomaster.core.remote.SutProblemException
 import org.openqa.selenium.chrome.ChromeOptions
 import org.openqa.selenium.remote.RemoteWebDriver
 import org.testcontainers.containers.BrowserWebDriverContainer
+import org.testcontainers.utility.DockerImageName
 
 
 /**
@@ -15,10 +16,17 @@ import org.testcontainers.containers.BrowserWebDriverContainer
  * This could be started for example via Docker.
  */
 class BrowserController {
+    /**
+     * Specify the Selenium Chrome image explicitly to avoid Testcontainers' obsolete default image:
+     * BrowserWebDriverContainer(DockerImageName.parse("selenium/standalone-chrome:4.11.0")).
+     */
+    private val chrome: BrowserWebDriverContainer<*> =
+        BrowserWebDriverContainer(
+            DockerImageName.parse("selenium/standalone-chrome:4.11.0")
+        )
+            .withCapabilities(ChromeOptions())
+            .withAccessToHost(true)
 
-    private val  chrome : BrowserWebDriverContainer<*> =  BrowserWebDriverContainer()
-        .withCapabilities(ChromeOptions())
-        .withAccessToHost(true)
     private lateinit var  driver : RemoteWebDriver
     private lateinit var urlOfStartingPage : String
 
