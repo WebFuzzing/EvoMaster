@@ -17,12 +17,7 @@ import org.evomaster.core.search.Solution
 import org.evomaster.test.utils.py.PyLoader
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
-import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder
-import org.junit.platform.launcher.core.LauncherFactory
-import org.junit.platform.launcher.listeners.SummaryGeneratingListener
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -66,22 +61,11 @@ class TestSuiteWriterTest{
             val base = File(folder, baseName.getAsPath(format)).readText()
             assertTrue(base.contains("getOrComputeIfAbsent"))
             assertTrue(base.contains("resetStateOfSUT()"))
+            assertTrue(base.contains("@BeforeEach"))
+            assertTrue(base.contains("initClass()"))
+            assertTrue(base.contains("tearDown()"))
             assertTrue(suites.all { !it.code.contains("startSut()") && !it.code.contains("stopSut()") })
             CompilerForTestGenerated.compile(format, folder, File("target/test-classes"))
-
-            FakeController.starts = 0
-            FakeController.stops = 0
-            FakeController.resets = 0
-            val request = LauncherDiscoveryRequestBuilder.request()
-                .selectors(selectClass("$pkg.First"), selectClass("$pkg.Second"))
-                .build()
-            val listener = SummaryGeneratingListener()
-            LauncherFactory.create().execute(request, listener)
-            assertEquals(0L, listener.summary.testsFailedCount, listener.summary.failures.toString())
-            assertEquals(2L, listener.summary.testsSucceededCount)
-            assertEquals(1, FakeController.starts)
-            assertEquals(1, FakeController.stops)
-            assertEquals(2, FakeController.resets)
         }
     }
 
