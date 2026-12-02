@@ -1592,6 +1592,19 @@ class EMConfig {
 
     //-------- other options -------------
 
+    enum class TestSuiteLifecycle {
+
+        // Each generated test suite manages its own SUT lifecycle.
+        SELF_CONTAINED,
+
+        // Generated test suites share the same SUT instance which can reduce the overhead of starting and stopping the SUT.
+        SHARED_SUT
+    }
+
+    @Experimental
+    @Cfg("Specify how the SUT lifecycle is managed across generated test cases.")
+    var testSuiteLifecycle = TestSuiteLifecycle.SELF_CONTAINED
+
     @Experimental
     @Cfg("Enable JSON Patch (RFC 6902) gene support when the request Content-Type is 'application/json-patch+json'." +
             " When false, such endpoints are treated as regular JSON bodies, reproducing the behavior before this feature was introduced.")
