@@ -1,5 +1,6 @@
 package org.evomaster.core.output
 
+import com.webfuzzing.commons.faults.DefinedFaultCategory
 import io.restassured.path.json.JsonPath
 import org.evomaster.client.java.controller.api.dto.database.schema.DatabaseType
 import org.evomaster.core.EMConfig
@@ -12,9 +13,11 @@ import org.evomaster.core.database.sql.schema.ColumnDataType.*
 import org.evomaster.core.database.sql.schema.ForeignKey
 import org.evomaster.core.database.sql.schema.Table
 import org.evomaster.core.output.EvaluatedIndividualBuilder.Companion.buildResourceEvaluatedIndividual
+import org.evomaster.core.output.naming.RestActionTestCaseUtils
 import org.evomaster.core.output.service.PartialOracles
 import org.evomaster.core.output.service.RestTestCaseWriter
 import org.evomaster.core.output.service.TestSuiteWriter
+import org.evomaster.core.problem.enterprise.DetectedFault
 import org.evomaster.core.problem.enterprise.SampleType
 import org.evomaster.core.problem.rest.data.*
 import org.evomaster.core.problem.rest.param.BodyParam
@@ -43,6 +46,31 @@ import org.junit.jupiter.api.Test
 import javax.ws.rs.core.MediaType
 
 class TestCaseWriterTest : WriterTestBase(){
+
+    @Test
+    fun testMultilineFaultMessageIsWrittenAsComments() {
+        val writer = RestTestCaseWriter(getConfig(OutputFormat.JAVA_JUNIT_5), PartialOracles())
+        val action = RestActionTestCaseUtils.getRestCallAction()
+        val category = DefinedFaultCategory.HTTP_STATUS_500
+        val fault = DetectedFault(
+            category,
+            "GET:/items",
+            "fault context",
+            localMessage = "first line\nsecond line\r\nthird line\rfourth line"
+        )
+        val individual = RestActionTestCaseUtils.getEvaluatedIndividualWithFaults(action, listOf(fault), 500)
+
+        val test = TestCase(test = individual, name = "test")
+        val source = writer.convertToCompilableTestCode(test, "baseUrlOfSut").toString()
+            .lineSequence().map { it.trim() }.toList()
+        val header = "// Fault${category.code}. ${category.descriptiveName}. fault context first line"
+        val start = source.indexOfFirst { it.startsWith("// Fault${category.code}.") }
+        assertTrue(start >= 0, source.joinToString("\n"))
+        assertEquals(
+            listOf(header, "// second line", "// third line", "// fourth line"),
+            source.drop(start).take(4)
+        )
+    }
 
     @Test
     fun testFlakyShortArraysCanBeWritten() {
