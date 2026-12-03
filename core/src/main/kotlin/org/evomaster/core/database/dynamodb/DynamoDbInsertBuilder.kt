@@ -4,6 +4,7 @@ import org.evomaster.client.java.controller.api.dto.database.execution.DynamoDbF
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbAttributeValueDto
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbKeyScalarTypeDto
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbValueTypeDto
+import org.evomaster.client.java.instrumentation.shared.DynamoDbAttributeFormat
 import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.search.gene.ObjectGene
@@ -110,11 +111,6 @@ object DynamoDbInsertBuilder {
 
     /**
      * Converts one failed read into an insertion action, or returns null when it is incomplete.
-     *
-     * TODO: Replace the hardcoded string format literals (`"date-time"`, `"local-date-time"`, `"date"`,
-     *  `"local-time"`, `"uuid"`) with `DynamoDbAttributeFormat`. `core` does not depend on
-     *  `evomaster-client-java-instrumentation`, so the only way to reuse that enum here is to move
-     *  `DynamoDbAttributeFormat` to `evomaster-client-java-instrumentation-shared`.
      */
     private fun toActionOrNull(query: DynamoDbFailedQuery, randomness: Randomness): DynamoDbAction? {
         val tableName = query.tableName
@@ -128,16 +124,19 @@ object DynamoDbInsertBuilder {
 
         val missingKeys = (query.missingPrimaryKeyAttributes ?: emptyMap()).map { (name, type) ->
             if (name.isNullOrBlank() || attributes.any { it.attributeName == name }) return null
-            val format = formats?.get(name)
+            val format = DynamoDbAttributeFormat.fromValue(formats?.get(name))
             val gene = when (type) {
-                DynamoDbKeyScalarTypeDto.STRING -> when {
-                    format == "date-time" -> buildRfc3339DateTimeGene(name)
-                    format == "local-date-time" -> buildIsoLocalDateTimeGene(name)
-                    format == "date" -> buildDateGene(name)
-                    format == "local-time" -> buildTimeGene(name)
-                    format == "uuid" -> buildUuidGene(name)
-                    isInstant(query.primaryKeyValueExamples?.get(name)) -> buildRfc3339DateTimeGene(name)
-                    else -> StringGene(name, minLength = 1)
+                DynamoDbKeyScalarTypeDto.STRING -> when (format) {
+                    DynamoDbAttributeFormat.DATE_TIME -> buildRfc3339DateTimeGene(name)
+                    DynamoDbAttributeFormat.LOCAL_DATE_TIME -> buildIsoLocalDateTimeGene(name)
+                    DynamoDbAttributeFormat.DATE -> buildDateGene(name)
+                    DynamoDbAttributeFormat.LOCAL_TIME -> buildTimeGene(name)
+                    DynamoDbAttributeFormat.UUID -> buildUuidGene(name)
+                    else -> if (isInstant(query.primaryKeyValueExamples?.get(name))) {
+                        buildRfc3339DateTimeGene(name)
+                    } else {
+                        StringGene(name, minLength = 1)
+                    }
                 }
                 DynamoDbKeyScalarTypeDto.NUMBER -> buildNumberGene(name, initialValue = null, format = format, defaultWholeNumber = true)
                 else -> return null
@@ -172,7 +171,7 @@ object DynamoDbInsertBuilder {
             return DynamoDbAttributeGene(attrName, type, gene)
         }
         val value = attribute.value ?: return null
-        val format = formats?.get(attrName)
+        val format = DynamoDbAttributeFormat.fromValue(formats?.get(attrName))
         val gene = when (type) {
             DynamoDbValueType.STRING -> buildStringOrFormattedGene(attrName, value, format)
             DynamoDbValueType.NUMBER -> value.toBigDecimalOrNull()?.let {
@@ -283,19 +282,14 @@ object DynamoDbInsertBuilder {
 
     /**
      * Builds a formatted gene or fallback [StringGene] for a DynamoDB string attribute.
-     *
-     * TODO: Replace the hardcoded string format literals (`"date-time"`, `"local-date-time"`, `"date"`,
-     *  `"local-time"`, `"uuid"`) with `DynamoDbAttributeFormat`. `core` does not depend on
-     *  `evomaster-client-java-instrumentation`, so the only way to reuse that enum here is to move
-     *  `DynamoDbAttributeFormat` to `evomaster-client-java-instrumentation-shared`.
      */
-    private fun buildStringOrFormattedGene(name: String, value: String, format: String?): Gene =
+    private fun buildStringOrFormattedGene(name: String, value: String, format: DynamoDbAttributeFormat?): Gene =
         when (format) {
-            "date-time" -> toDateTimeGeneOrNull(name, value, coerceIfDateTimeFormat = true)!!
-            "local-date-time" -> buildIsoLocalDateTimeGene(name, value)
-            "date" -> buildDateGene(name, value)
-            "local-time" -> buildTimeGene(name, value)
-            "uuid" -> buildUuidGene(name, value)
+            DynamoDbAttributeFormat.DATE_TIME -> toDateTimeGeneOrNull(name, value, coerceIfDateTimeFormat = true)!!
+            DynamoDbAttributeFormat.LOCAL_DATE_TIME -> buildIsoLocalDateTimeGene(name, value)
+            DynamoDbAttributeFormat.DATE -> buildDateGene(name, value)
+            DynamoDbAttributeFormat.LOCAL_TIME -> buildTimeGene(name, value)
+            DynamoDbAttributeFormat.UUID -> buildUuidGene(name, value)
             else -> if (isInstant(value)) {
                 toDateTimeGeneOrNull(name, value, coerceIfDateTimeFormat = false) ?: StringGene(name, value)
             } else {
@@ -306,7 +300,7 @@ object DynamoDbInsertBuilder {
     private fun buildNumberGene(
         name: String,
         initialValue: BigDecimal?,
-        format: String?,
+        format: DynamoDbAttributeFormat?,
         defaultWholeNumber: Boolean
     ): BigDecimalGene {
         val bounds = integerBoundsForFormat(format)
@@ -341,18 +335,13 @@ object DynamoDbInsertBuilder {
 
     /**
      * Returns `(min, max)` bounds for integer attribute formats, or `null` when unknown/unbounded.
-     *
-     * TODO: Replace the hardcoded integer format literals (`"int8"`, `"int16"`, `"int32"`, `"int64"`,
-     *  `"integer"`) with `DynamoDbAttributeFormat`. `core` does not depend on
-     *  `evomaster-client-java-instrumentation`, so the only way to reuse that enum here is to move
-     *  `DynamoDbAttributeFormat` to `evomaster-client-java-instrumentation-shared`.
      */
-    private fun integerBoundsForFormat(format: String?): Pair<BigDecimal?, BigDecimal?>? = when (format) {
-        "int8" -> BigDecimal.valueOf(Byte.MIN_VALUE.toLong()) to BigDecimal.valueOf(Byte.MAX_VALUE.toLong())
-        "int16" -> BigDecimal.valueOf(Short.MIN_VALUE.toLong()) to BigDecimal.valueOf(Short.MAX_VALUE.toLong())
-        "int32" -> BigDecimal.valueOf(Int.MIN_VALUE.toLong()) to BigDecimal.valueOf(Int.MAX_VALUE.toLong())
-        "int64" -> BigDecimal.valueOf(Long.MIN_VALUE) to BigDecimal.valueOf(Long.MAX_VALUE)
-        "integer" -> null to null
+    private fun integerBoundsForFormat(format: DynamoDbAttributeFormat?): Pair<BigDecimal?, BigDecimal?>? = when (format) {
+        DynamoDbAttributeFormat.INT8 -> BigDecimal.valueOf(Byte.MIN_VALUE.toLong()) to BigDecimal.valueOf(Byte.MAX_VALUE.toLong())
+        DynamoDbAttributeFormat.INT16 -> BigDecimal.valueOf(Short.MIN_VALUE.toLong()) to BigDecimal.valueOf(Short.MAX_VALUE.toLong())
+        DynamoDbAttributeFormat.INT32 -> BigDecimal.valueOf(Int.MIN_VALUE.toLong()) to BigDecimal.valueOf(Int.MAX_VALUE.toLong())
+        DynamoDbAttributeFormat.INT64 -> BigDecimal.valueOf(Long.MIN_VALUE) to BigDecimal.valueOf(Long.MAX_VALUE)
+        DynamoDbAttributeFormat.INTEGER -> null to null
         else -> null
     }
 
