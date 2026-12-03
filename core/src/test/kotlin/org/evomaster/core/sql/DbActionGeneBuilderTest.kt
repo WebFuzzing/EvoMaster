@@ -165,4 +165,25 @@ class DbActionGeneBuilderTest {
         assertNull(builder.attemptToBuildSimilarToRegexGene("c", "(foo|bar)%", databaseType))
     }
 
+    @Test
+    fun testCharacterLargeObjectColumnH2() {
+        val column = Column(
+            "clobCol",
+            ColumnDataType.CHARACTER_LARGE_OBJECT,
+            size = 10,
+            nullable = false,
+            databaseType = DatabaseType.H2
+        )
+        val table = Table(TableId("t"), setOf(column), setOf())
+
+        val gene = SqlActionGeneBuilder().buildGene(1L, table, column)
+
+        assertTrue(gene is StringGene)
+        gene as StringGene
+        assertEquals("clobCol", gene.name)
+        assertEquals(0, gene.minLength)
+        assertEquals(10, gene.maxLength)
+    }
+
+
 }
