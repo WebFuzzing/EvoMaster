@@ -28,6 +28,9 @@ public class CqlSessionClassReplacementTest {
     private static final String CASSANDRA_VERSION = "4.1";
 
     private static final GenericContainer<?> cassandra = new GenericContainer<>(CASSANDRA_IMAGE + ":" + CASSANDRA_VERSION)
+            // by default Cassandra sizes (and pre-touches) its heap based on host RAM, which can exhaust CI runners
+            .withEnv("MAX_HEAP_SIZE", "512M")
+            .withEnv("HEAP_NEWSIZE", "128M")
             .withExposedPorts(CASSANDRA_PORT)
             .waitingFor(Wait.forLogMessage(".*Starting listening for CQL clients.*", 1)
                     .withStartupTimeout(Duration.ofMinutes(2)));
@@ -60,6 +63,7 @@ public class CqlSessionClassReplacementTest {
             cqlSession.close();
         }
         ExecutionTracer.reset();
+        cassandra.stop();
     }
 
     @BeforeEach
