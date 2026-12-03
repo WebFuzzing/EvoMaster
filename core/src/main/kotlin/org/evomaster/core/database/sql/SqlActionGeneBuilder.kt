@@ -87,8 +87,7 @@ class SqlActionGeneBuilder {
                  *
                  */
                 ColumnDataType.CHAR,
-                ColumnDataType.CHARACTER,
-                ColumnDataType.CHARACTER_LARGE_OBJECT ->
+                ColumnDataType.CHARACTER ->
                     handleCharColumn(column)
 
                 /**
@@ -123,6 +122,7 @@ class SqlActionGeneBuilder {
                 ColumnDataType.LONGTEXT,
                 ColumnDataType.VARCHAR,
                 ColumnDataType.CHARACTER_VARYING,
+                ColumnDataType.CHARACTER_LARGE_OBJECT,
                 ColumnDataType.VARCHAR_IGNORECASE,
                 ColumnDataType.CLOB,
                 ColumnDataType.MEDIUMTEXT,
@@ -572,6 +572,11 @@ class SqlActionGeneBuilder {
             val minLength: Int
             val maxLength: Int
             when (column.databaseType) {
+                /**
+                 * For H2, the CHAR type is always fixed-length,
+                 * so the minimum and maximum lengths are equal
+                 * to the column size.
+                 */
                 DatabaseType.H2 -> {
                     minLength = column.size
                     maxLength = column.size
