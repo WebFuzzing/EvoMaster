@@ -93,7 +93,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Debug Test Case
         env:
@@ -117,7 +117,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build with Maven
         # the set command makes the build fail if mvn command fails (no change in behavior)
@@ -125,9 +125,13 @@ jobs:
         # dependencies they need at test time (eg, surefire-junit-platform) are downloaded and saved in the
         # Maven cache. Otherwise, each job in the 'tests' matrix downloads them in parallel from Maven Central,
         # which leads to 429 Too Many Requests errors.
+        # Note: must filter with a non-existing JUnit tag. Using -Dtest=NONE does not work, as then no test class
+        # is selected, and so Surefire stops before resolving its JUnit provider.
+        # WARN: a cache is never updated once saved for a given key. If changing what is downloaded here without
+        # modifying any pom.xml, then must increase the version (eg, v3) in the cache keys.
         run: |
           set -o pipefail
-          mvn clean verify -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=NONE -Dfailsafe.failIfNoSpecifiedTests=false --fae 2>&1 | tee full-build-base.log
+          mvn clean verify -Dgroups=NO_TEST_HAS_THIS_TAG --fae 2>&1 | tee full-build-base.log
         env:
           CI_env: GithubAction
       - name: Upload full-build-base log for metrics job
@@ -204,7 +208,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build with Maven
         run: mvn clean verify -DskipTests
@@ -226,7 +230,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build with Maven
         run: mvn clean verify -DskipTests
@@ -374,7 +378,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build with Maven
         run: mvn clean install -DskipTests
@@ -416,7 +420,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build with Maven
         run: mvn clean install -DskipTests
@@ -450,7 +454,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       - name: Build with Maven
         run:
