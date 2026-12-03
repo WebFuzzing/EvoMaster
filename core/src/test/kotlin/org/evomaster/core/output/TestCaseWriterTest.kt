@@ -1,5 +1,6 @@
 package org.evomaster.core.output
 
+import com.webfuzzing.commons.faults.DefinedFaultCategory
 import io.restassured.path.json.JsonPath
 import org.evomaster.client.java.controller.api.dto.database.schema.DatabaseType
 import org.evomaster.core.EMConfig
@@ -12,9 +13,11 @@ import org.evomaster.core.database.sql.schema.ColumnDataType.*
 import org.evomaster.core.database.sql.schema.ForeignKey
 import org.evomaster.core.database.sql.schema.Table
 import org.evomaster.core.output.EvaluatedIndividualBuilder.Companion.buildResourceEvaluatedIndividual
+import org.evomaster.core.output.naming.RestActionTestCaseUtils
 import org.evomaster.core.output.service.PartialOracles
 import org.evomaster.core.output.service.RestTestCaseWriter
 import org.evomaster.core.output.service.TestSuiteWriter
+import org.evomaster.core.problem.enterprise.DetectedFault
 import org.evomaster.core.problem.enterprise.SampleType
 import org.evomaster.core.problem.rest.data.*
 import org.evomaster.core.problem.rest.param.BodyParam
@@ -40,9 +43,50 @@ import org.evomaster.core.search.service.Randomness
 import org.evomaster.core.database.sql.schema.TableId
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullAndEmptySource
+import org.junit.jupiter.params.provider.ValueSource
 import javax.ws.rs.core.MediaType
 
 class TestCaseWriterTest : WriterTestBase(){
+
+    @Test
+    fun testMultilineFaultDiagnosticStaysOnOneCommentLine() {
+        val (header, source) = renderFaultDiagnostic("fault\rcontext", "first line\nsecond line\r\nthird line\rfourth line")
+        assertEquals(
+            listOf("$header fault context first line second line third line fourth line"),
+            source.filter { it.startsWith(header) }
+        )
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = [" \t", "\r\n"])
+    fun testBlankFaultMessageIsOmitted(message: String?) {
+        val (header, source) = renderFaultDiagnostic("fault context", message)
+        assertEquals(
+            listOf("$header fault context"),
+            source.filter { it.startsWith(header) }
+        )
+    }
+
+    private fun renderFaultDiagnostic(context: String, message: String?): Pair<String, List<String>> {
+        val writer = RestTestCaseWriter(getConfig(OutputFormat.JAVA_JUNIT_5), PartialOracles())
+        val action = RestActionTestCaseUtils.getRestCallAction()
+        val category = DefinedFaultCategory.HTTP_STATUS_500
+        val fault = DetectedFault(
+            category,
+            "GET:/items",
+            context,
+            localMessage = message
+        )
+        val individual = RestActionTestCaseUtils.getEvaluatedIndividualWithFaults(action, listOf(fault), 500)
+
+        val test = TestCase(test = individual, name = "test")
+        val source = writer.convertToCompilableTestCode(test, "baseUrlOfSut").toString()
+            .lineSequence().map { it.trimStart() }.toList()
+        return "// Fault${category.code}. ${category.descriptiveName}." to source
+    }
 
     @Test
     fun testFlakyShortArraysCanBeWritten() {
