@@ -43,33 +43,49 @@ import org.evomaster.core.search.service.Randomness
 import org.evomaster.core.database.sql.schema.TableId
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullAndEmptySource
+import org.junit.jupiter.params.provider.ValueSource
 import javax.ws.rs.core.MediaType
 
 class TestCaseWriterTest : WriterTestBase(){
 
     @Test
-    fun testMultilineFaultMessageIsWrittenAsComments() {
+    fun testMultilineFaultDiagnosticStaysOnOneCommentLine() {
+        val (header, source) = renderFaultDiagnostic("fault\rcontext", "first line\nsecond line\r\nthird line\rfourth line")
+        assertEquals(
+            listOf("$header fault context first line second line third line fourth line"),
+            source.filter { it.startsWith(header) }
+        )
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = [" \t", "\r\n"])
+    fun testBlankFaultMessageIsOmitted(message: String?) {
+        val (header, source) = renderFaultDiagnostic("fault context", message)
+        assertEquals(
+            listOf("$header fault context"),
+            source.filter { it.startsWith(header) }
+        )
+    }
+
+    private fun renderFaultDiagnostic(context: String, message: String?): Pair<String, List<String>> {
         val writer = RestTestCaseWriter(getConfig(OutputFormat.JAVA_JUNIT_5), PartialOracles())
         val action = RestActionTestCaseUtils.getRestCallAction()
         val category = DefinedFaultCategory.HTTP_STATUS_500
         val fault = DetectedFault(
             category,
             "GET:/items",
-            "fault context",
-            localMessage = "first line\nsecond line\r\nthird line\rfourth line"
+            context,
+            localMessage = message
         )
         val individual = RestActionTestCaseUtils.getEvaluatedIndividualWithFaults(action, listOf(fault), 500)
 
         val test = TestCase(test = individual, name = "test")
         val source = writer.convertToCompilableTestCode(test, "baseUrlOfSut").toString()
-            .lineSequence().map { it.trim() }.toList()
-        val header = "// Fault${category.code}. ${category.descriptiveName}. fault context first line"
-        val start = source.indexOfFirst { it.startsWith("// Fault${category.code}.") }
-        assertTrue(start >= 0, source.joinToString("\n"))
-        assertEquals(
-            listOf(header, "// second line", "// third line", "// fourth line"),
-            source.drop(start).take(4)
-        )
+            .lineSequence().map { it.trimStart() }.toList()
+        return "// Fault${category.code}. ${category.descriptiveName}." to source
     }
 
     @Test
