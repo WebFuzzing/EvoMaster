@@ -2,6 +2,7 @@ package org.evomaster.client.java.instrumentation.dynamodb;
 
 import org.junit.jupiter.api.Test;
 import org.evomaster.client.java.instrumentation.coverage.methodreplacement.thirdpartyclasses.DynamoDbEnhancedClientClassReplacement;
+import org.evomaster.client.java.instrumentation.shared.DynamoDbAttributeFormat;
 import org.evomaster.client.java.utils.SimpleLogger;
 import software.amazon.awssdk.enhanced.dynamodb.*;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.*;

@@ -1,5 +1,6 @@
 package org.evomaster.client.java.instrumentation.dynamodb;
 
+import org.evomaster.client.java.instrumentation.shared.DynamoDbAttributeFormat;
 import org.evomaster.client.java.utils.SimpleLogger;
 
 import java.lang.reflect.Field;

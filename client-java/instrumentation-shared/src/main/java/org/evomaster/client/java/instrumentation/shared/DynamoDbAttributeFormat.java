@@ -1,4 +1,4 @@
-package org.evomaster.client.java.instrumentation.dynamodb;
+package org.evomaster.client.java.instrumentation.shared;
 
 /**
  * Semantic formats for constrained DynamoDB attributes captured from enhanced-client table schemas.
@@ -46,5 +46,23 @@ public enum DynamoDbAttributeFormat {
      */
     public String getValue() {
         return value;
+    }
+
+    /**
+     * Resolves an OpenAPI/EvoMaster format identifier to its matching enum constant.
+     *
+     * @param value format identifier string, may be {@code null}
+     * @return matching {@link DynamoDbAttributeFormat}, or {@code null} if unknown or {@code null}
+     */
+    public static DynamoDbAttributeFormat fromValue(String value) {
+        if (value == null) {
+            return null;
+        }
+        for (DynamoDbAttributeFormat format : values()) {
+            if (format.value.equals(value)) {
+                return format;
+            }
+        }
+        return null;
     }
 }
