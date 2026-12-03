@@ -30,7 +30,7 @@ import org.evomaster.client.java.controller.internal.db.cassandra.CassandraHandl
 import org.evomaster.client.java.controller.internal.db.dynamodb.DynamoDbHandler;
 import org.evomaster.client.java.controller.internal.db.dynamodb.DynamoDbCommandWithDistance;
 import org.evomaster.client.java.controller.cassandra.insertions.CassandraScriptRunner;
-import org.evomaster.client.java.controller.dynamodb.DynamoDbCommandExecutor;
+import org.evomaster.client.java.controller.dynamodb.ReflectionBasedDynamoDbClient;
 import org.evomaster.client.java.controller.neo4j.Neo4jEntityDtoBuilder;
 import org.evomaster.client.java.controller.neo4j.Neo4jGraphRestorer;
 import org.evomaster.client.java.controller.neo4j.Neo4jScriptRunner;
@@ -349,7 +349,7 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
         if (connection == null) {
             throw new IllegalStateException("No connection to DynamoDB");
         }
-        return DynamoDbCommandExecutor.executeInsert(connection, insertions);
+        return new ReflectionBasedDynamoDbClient(connection).executeInsertions(insertions);
     }
 
     @Override
@@ -1870,6 +1870,16 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
 
 
     public abstract BootTimeInfoDto getBootTimeInfoDto();
+
+    /**
+     * How many times, in the current test, a coverage objective of the SUT was reached for the
+     * first time or improved on its best value. Read while an action is kept open, to tell
+     * whether the SUT is still reaching anything new.
+     *
+     * @return the count, which only grows within a test, or null when unknown, eg because the
+     * SUT is not instrumented
+     */
+    public abstract Long getObjectiveUpdateCount();
 
     protected BootTimeInfoDto getBootTimeInfoDto(BootTimeObjectiveInfo info){
         if (info == null)

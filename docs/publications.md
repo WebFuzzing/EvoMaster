@@ -49,22 +49,22 @@ Also, some of these papers provides full replication packages, which are linked 
 * H. Sartaj, S. Ali, P. Arcaini, A. Arcuri.
   *Search-Based Software Engineering and AI Foundation Models: Current Landscape and Future Roadmap*.
   Journal of Systems and Software (JSS).
-  _(to appear)_
-
-* F. Castagna, M. T. Shalmani, A. Golmohammadi, J. P. Galeotti and A. Arcuri.
-  *An Empirical Evaluation of Search-Based Algorithms for White-Box Testing of REST APIs*.
-  International Colloquium on Theoretical Aspects of Computing (ICTAC).
-  _(to appear)_
+  [[PDF](publications/2026_jss_roadmap.pdf)]
 
 * O. Sahin, M. Zhang, A. Arcuri.
   *Enhancing REST API Fuzzing with Access Policy Violation Checks and Injection Attacks*.
   Journal of Systems and Software (JSS).
-  _(to appear)_
+  [[PDF](publications/2026_jss_bola.pdf)]
+
+* F. Castagna, M. T. Shalmani, A. Golmohammadi, J. P. Galeotti and A. Arcuri.
+  *An Empirical Evaluation of Search-Based Algorithms for White-Box Testing of REST APIs*.
+  International Colloquium on Theoretical Aspects of Computing (ICTAC).
+  [[PDF](publications/2026_ictac.pdf)]
 
 * M. T. Shalmani, A. Golmohammadi, J. P. Galeotti, A. Arcuri.
   *Online Machine Learning Prediction of Failed  Calls to Enhance REST API Fuzzing*.
   International Conference on the Quality of Information and Communications Technology (QUATIC).
-  _(to appear)_
+  [[PDF](publications/2026_quatic.pdf)]
 
 * M. Zhang, T. Yue, A. Arcuri.
   *Fuzzing Microservices in Face of Intrinsic Uncertainties*.

@@ -5,6 +5,7 @@ import org.evomaster.core.search.gene.numeric.IntegerGene
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.impact.impactinfocollection.value.ObjectGeneImpact
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 /**
@@ -77,5 +78,22 @@ class ObjectGeneImpactTest : GeneImpactTest() {
         assertImpact(impact.fixedFields.getValue(f1), updateImpact.fixedFields.getValue(f1), ImpactOptions.NONE)
         assertImpact(impact.fixedFields.getValue(f2), updateImpact.fixedFields.getValue(f2), ImpactOptions.NO_IMPACT)
 
+    }
+
+    @Test
+    fun testHeterogeneousFixedFieldImpactFails() {
+        val prev = ObjectGene("obj", listOf(StringGene(f1, "s1"), IntegerGene(f2, 2)))
+        val impact = initImpact(prev) as ObjectGeneImpact
+        val curr = ObjectGene("obj", listOf(IntegerGene(f1, 99), IntegerGene(f2, 3)))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            impact.countImpactWithMutatedGeneWithContext(
+                gc = MutatedGeneWithContext(current = curr, previous = prev),
+                noImpactTargets = setOf(),
+                impactTargets = setOf(1),
+                improvedTargets = setOf(1),
+                onlyManipulation = false
+            )
+        }
     }
 }
