@@ -30,7 +30,7 @@ class Neo4jActionUtilsTest {
 
     /** The unique keys of a database, with the values it already holds for them, as the sampler reads them. */
     private class UniqueKeys(vararg keys: Neo4jUniqueKeyDto) {
-        val schema = Neo4jSchema(emptyList(), keys.mapNotNull { Neo4jUniqueKey.fromDto(it) })
+        val schema = Neo4jSchema(emptyList(), keys.map { Neo4jUniqueKey.fromDto(it) })
         val existingData = Neo4jInsertBuilder.buildExistingDataActions(keys.toList())
     }
 
@@ -159,18 +159,31 @@ class Neo4jActionUtilsTest {
     }
 
     @Test
-    fun keysWithoutLabelOrPropertiesAndIncompleteValuesAreDropped() {
-        val uniqueKeys = keys(
-            key("", "id"),
-            key("Adopter"),
-            key("Player", "id", existing = listOf(
-                listOf(Neo4jInsertionEntryDto("id", Neo4jPropertyTypeDto.INTEGER, "1")),
-                listOf(Neo4jInsertionEntryDto("id", null, "2")),
-                emptyList()))
-        )
+    fun aKeyWithoutLabelOrPropertiesIsAnError() {
+        assertThrows(IllegalArgumentException::class.java) { keys(key("", "id")) }
+        assertThrows(IllegalArgumentException::class.java) { keys(key("Adopter")) }
+    }
 
-        assertEquals(listOf(Neo4jUniqueKey("Player", listOf("id"))), uniqueKeys.schema.uniqueKeysFor(listOf("", "Adopter", "Player")))
-        assertEquals(listOf("1"), uniqueKeys.existingData.map { value(it) })
+    @Test
+    fun anExistingValueThatDoesNotMatchItsKeyIsAnError() {
+        val untyped = listOf(Neo4jInsertionEntryDto("id", null, "2"))
+        val otherProperty = listOf(Neo4jInsertionEntryDto("name", Neo4jPropertyTypeDto.STRING, "Ana"))
+        for (value in listOf(untyped, otherProperty, emptyList())) {
+            assertThrows(IllegalArgumentException::class.java) { keys(key("Player", "id", existing = listOf(value))) }
+        }
+    }
+
+    @Test
+    fun theOrderOfThePropertiesOfAKeyDoesNotMatter() {
+        val taken = listOf(listOf(
+            Neo4jInsertionEntryDto("number", Neo4jPropertyTypeDto.INTEGER, "1"),
+            Neo4jInsertionEntryDto("season", Neo4jPropertyTypeDto.STRING, "2024")))
+        val uniqueKeys = keys(key("Match", "season", "number", existing = taken), key("Match", "number", "season"))
+        val insertion = action(uniqueKeys, node("Match", string("season", "2024"), integer("number", 1)))
+
+        assertEquals(listOf(Neo4jUniqueKey("Match", setOf("number", "season"))), uniqueKeys.schema.uniqueKeysFor(listOf("Match")))
+        assertTrue(repair(uniqueKeys, insertion).isEmpty())
+        assertNotEquals(listOf("2024", "1"), listOf(value(insertion, property = "season"), value(insertion, property = "number")))
     }
 
     @Test
@@ -228,7 +241,7 @@ class Neo4jActionUtilsTest {
         assertTrue(existing.all { it.representExistingData && it.edges.isEmpty() })
         assertEquals(setOf("7", "8"), existing.map { value(it) }.toSet())
         assertTrue(existing.flatMap { it.seeTopGenes() }.none { it.isMutable() })
-        assertTrue(existing.all { it.nodes.single().keys == listOf(Neo4jUniqueKey("Player", listOf("id"))) })
+        assertTrue(existing.all { it.nodes.single().keys == listOf(Neo4jUniqueKey("Player", setOf("id"))) })
         assertTrue((existing.first().copy() as Neo4jDbAction).representExistingData)
     }
 

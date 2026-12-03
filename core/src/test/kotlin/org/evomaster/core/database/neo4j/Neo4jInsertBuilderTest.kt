@@ -190,7 +190,7 @@ class Neo4jInsertBuilderTest {
 
     @Test
     fun everyNodeGetsTheUniqueKeysOfItsLabelsAndItsCopiesKeepThem() {
-        val userKey = Neo4jUniqueKey("User", listOf("username"))
+        val userKey = Neo4jUniqueKey("User", setOf("username"))
         val schema = Neo4jSchema(emptyList(), listOf(userKey))
 
         val action = Neo4jInsertBuilder.buildInsertActions(listOf(playerWithUser()), emptySet(), schema).single()

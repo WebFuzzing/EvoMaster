@@ -46,32 +46,41 @@ object Neo4jInsertBuilder {
      * properties of the key as immutable genes and no relationships. The reset of the SUT restores the
      * same data before every test, so they are built once, when the search starts.
      *
-     * A key without label or properties is ignored, as is a value missing the type or the text of one of
-     * the properties of its key, since it cannot be compared with the value of an inserted node.
+     * @throws IllegalArgumentException if a key lacks a label or properties, or a value lacks the type or
+     * the text of one of the properties of its key, as the driver only sends complete ones
      */
     fun buildExistingDataActions(uniqueKeys: List<Neo4jUniqueKeyDto>): List<Neo4jDbAction> =
         uniqueKeys
             .flatMap { dto ->
-                val key = Neo4jUniqueKey.fromDto(dto) ?: return@flatMap emptyList()
-                (dto.existingValues ?: emptyList())
-                    .map { it.properties ?: emptyList() }
-                    .filter { entries -> coversEveryProperty(key, entries) }
-                    .map { entries -> key to entries.map { it.type to it.value } }
+                val key = Neo4jUniqueKey.fromDto(dto)
+                (dto.existingValues ?: emptyList()).map { key to toKeyValue(key, it.properties ?: emptyList()) }
             }
             .distinct()
             .map { (key, value) -> toExistingDataAction(key, value) }
             .onEach { it.doInitialize() }
 
-    /** Whether [entries] give a type and a text for each property of [key]. */
-    private fun coversEveryProperty(key: Neo4jUniqueKey, entries: List<Neo4jInsertionEntryDto>): Boolean =
-        entries.size == key.properties.size && entries.all { it.type != null && it.value != null }
+    /**
+     * @return the type and text of each property of [key], by its name, as [entries] give them
+     */
+    private fun toKeyValue(key: Neo4jUniqueKey, entries: List<Neo4jInsertionEntryDto>): Map<String, Pair<Neo4jPropertyTypeDto, String>> {
+        val value = entries.mapNotNull { entry ->
+            val name = entry.propertyKey ?: return@mapNotNull null
+            val type = entry.type ?: return@mapNotNull null
+            val text = entry.value ?: return@mapNotNull null
+            name to (type to text)
+        }.toMap()
+        if (entries.size != key.properties.size || value.keys != key.properties) {
+            throw IllegalArgumentException("Neo4j existing value $entries does not match the properties of the unique key $key")
+        }
+        return value
+    }
 
     /**
-     * @param value type and text of each property of [key], in the same order, as the controller reads them
+     * @param value type and text of each property of [key], by its name
      */
-    private fun toExistingDataAction(key: Neo4jUniqueKey, value: List<Pair<Neo4jPropertyTypeDto, String>>): Neo4jDbAction {
-        val properties = key.properties.zip(value).map { (name, typeAndText) ->
-            val (type, text) = typeAndText
+    private fun toExistingDataAction(key: Neo4jUniqueKey, value: Map<String, Pair<Neo4jPropertyTypeDto, String>>): Neo4jDbAction {
+        val properties = key.properties.map { name ->
+            val (type, text) = value.getValue(name)
             val gene = ImmutableDataHolderGene(name, text, inQuotes = type == Neo4jPropertyTypeDto.STRING)
             Neo4jPropertyGene(name, type, gene, fromQuery = false)
         }

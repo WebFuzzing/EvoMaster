@@ -15,9 +15,9 @@ object Neo4jActionUtils {
      * The value a node holds for a unique key.
      *
      * @property key the key
-     * @property value type and text of each property of [key]
+     * @property value type and text of each property of [key], by its name
      */
-    private data class KeyValue(val key: Neo4jUniqueKey, val value: List<Pair<Neo4jPropertyTypeDto, String>>)
+    private data class KeyValue(val key: Neo4jUniqueKey, val value: Map<String, Pair<Neo4jPropertyTypeDto, String>>)
 
     /**
      * The actions of [existingData] that [actions] lack: those of the labels whose keys the insertions use,

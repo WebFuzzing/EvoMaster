@@ -184,7 +184,7 @@ abstract class EnterpriseSampler<T> : Sampler<T>() where T : Individual {
         } else {
             emptyList()
         }
-        val schema = Neo4jSchema(entities, uniqueKeys.mapNotNull { Neo4jUniqueKey.fromDto(it) })
+        val schema = Neo4jSchema(entities, uniqueKeys.map { Neo4jUniqueKey.fromDto(it) })
         neo4jSchema = if (schema.isEmpty()) null else schema
         existingNeo4jData = Neo4jInsertBuilder.buildExistingDataActions(uniqueKeys)
     }
