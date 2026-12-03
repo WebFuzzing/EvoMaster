@@ -200,23 +200,23 @@ class TestSuiteWriter {
             lines.add("@RunWith(Suite.class)")
             lines.add("@Suite.SuiteClasses({$suiteClasses})")
             lines.add("public class ${name.getClassName()} {")
-            lines.indent()
-            lines.add("@BeforeClass public static void startSharedSut() { ${base.name}.initClass(); }")
-            lines.add("@AfterClass public static void stopSharedSut() { ${base.name}.tearDown(); }")
-            lines.deindent()
+            lines.indented {
+                lines.add("@BeforeClass public static void startSharedSut() { ${base.name}.initClass(); }")
+                lines.add("@AfterClass public static void stopSharedSut() { ${base.name}.tearDown(); }")
+            }
             lines.add("}")
         } else {
             lines.add("@RunWith(Suite::class)")
             lines.add("@Suite.SuiteClasses($suiteClasses)")
             lines.add("class ${name.getClassName()} {")
-            lines.indent()
-            lines.add("companion object {")
-            lines.indent()
-            lines.add("@BeforeClass @JvmStatic fun startSharedSut() { ${base.name}.initClass() }")
-            lines.add("@AfterClass @JvmStatic fun stopSharedSut() { ${base.name}.tearDown() }")
-            lines.deindent()
-            lines.add("}")
-            lines.deindent()
+            lines.indented {
+                lines.add("companion object {")
+                lines.indented {
+                    lines.add("@BeforeClass @JvmStatic fun startSharedSut() { ${base.name}.initClass() }")
+                    lines.add("@AfterClass @JvmStatic fun stopSharedSut() { ${base.name}.tearDown() }")
+                }
+                lines.add("}")
+            }
             lines.add("}")
         }
         saveToDisk(lines.toString(), getTestSuitePath(name, config))
@@ -386,42 +386,42 @@ class TestSuiteWriter {
         lines.addEmpty(2)
         if (config.outputFormat.isJava()) {
             lines.add("public static class SharedSutExtension implements BeforeAllCallback {")
-            lines.indent()
-            lines.add("private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(SharedSutExtension.class);")
-            lines.add("@Override")
-            lines.add("public void beforeAll(ExtensionContext context) {")
-            lines.indent()
-            lines.add("context.getRoot().getStore(NAMESPACE).getOrComputeIfAbsent(\"SUT\", key -> new SharedSut(), SharedSut.class);")
-            lines.deindent()
-            lines.add("}")
-            lines.add("private static class SharedSut implements ExtensionContext.Store.CloseableResource {")
-            lines.indent()
-            lines.add("SharedSut() { $base.initClass(); }")
-            lines.add("@Override public void close() { $base.tearDown(); }")
-            lines.deindent()
-            lines.add("}")
-            lines.deindent()
+            lines.indented {
+                lines.add("private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(SharedSutExtension.class);")
+                lines.add("@Override")
+                lines.add("public void beforeAll(ExtensionContext context) {")
+                lines.indented {
+                    lines.add("""context.getRoot().getStore(NAMESPACE).getOrComputeIfAbsent("SUT", key -> new SharedSut(), SharedSut.class);""")
+                }
+                lines.add("}")
+                lines.add("private static class SharedSut implements ExtensionContext.Store.CloseableResource {")
+                lines.indented {
+                    lines.add("SharedSut() { $base.initClass(); }")
+                    lines.add("@Override public void close() { $base.tearDown(); }")
+                }
+                lines.add("}")
+            }
             lines.add("}")
         } else {
             lines.add("class SharedSutExtension : BeforeAllCallback {")
-            lines.indent()
-            lines.add("companion object {")
-            lines.indent()
-            lines.add("private val namespace = ExtensionContext.Namespace.create(SharedSutExtension::class.java)")
-            lines.deindent()
-            lines.add("}")
-            lines.add("override fun beforeAll(context: ExtensionContext) {")
-            lines.indent()
-            lines.add("context.root.getStore(namespace).getOrComputeIfAbsent(\"SUT\", { SharedSut() }, SharedSut::class.java)")
-            lines.deindent()
-            lines.add("}")
-            lines.add("private class SharedSut : ExtensionContext.Store.CloseableResource {")
-            lines.indent()
-            lines.add("init { $base.initClass() }")
-            lines.add("override fun close() { $base.tearDown() }")
-            lines.deindent()
-            lines.add("}")
-            lines.deindent()
+            lines.indented {
+                lines.add("companion object {")
+                lines.indented {
+                    lines.add("private val namespace = ExtensionContext.Namespace.create(SharedSutExtension::class.java)")
+                }
+                lines.add("}")
+                lines.add("override fun beforeAll(context: ExtensionContext) {")
+                lines.indented {
+                    lines.add("""context.root.getStore(namespace).getOrComputeIfAbsent("SUT", { SharedSut() }, SharedSut::class.java)""")
+                }
+                lines.add("}")
+                lines.add("private class SharedSut : ExtensionContext.Store.CloseableResource {")
+                lines.indented {
+                    lines.add("init { $base.initClass() }")
+                    lines.add("override fun close() { $base.tearDown() }")
+                }
+                lines.add("}")
+            }
             lines.add("}")
         }
     }
