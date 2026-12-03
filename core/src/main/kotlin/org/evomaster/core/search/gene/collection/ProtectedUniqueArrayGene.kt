@@ -1,5 +1,6 @@
 package org.evomaster.core.search.gene.collection
 
+import org.evomaster.core.Lazy
 import org.evomaster.core.logging.LoggingUtil
 import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.Gene
@@ -133,9 +134,16 @@ class ProtectedUniqueArrayGene<T>(
     }
 
     private fun restoreProtectedFromBackup() {
+        assert(protectedBackup.size == protectedCount) {
+            "protectedBackup size (${protectedBackup.size}) does not match protectedCount ($protectedCount)"
+        }
         if (protectedBackup.size != protectedCount) return
         for (i in 0 until protectedCount) {
-            if (elements[i].unsafeCopyValueFrom(protectedBackup[i])) {
+            val restored = elements[i].unsafeCopyValueFrom(protectedBackup[i])
+            assert(restored) {
+                "Failed to restore protected element at index $i in ProtectedUniqueArrayGene $name"
+            }
+            if (restored) {
                 elements[i].syncBindingGenesBasedOnThis()
             }
         }
@@ -159,12 +167,12 @@ class ProtectedUniqueArrayGene<T>(
             super.checkForLocallyValidIgnoringChildren()
     }
 
-    override fun mutationCheck(): Boolean {
-        val valid = super.mutationCheck()
-        if (valid) {
+    override fun beforeChildMutation(child: Gene) {
+        if (protectedCount <= 1) return
+        val idx = elements.indexOfFirst { it === child }
+        if (idx in 0 until protectedCount && !hasProtectedDuplicates()) {
             refreshProtectedBackup()
         }
-        return valid
     }
 
     /**
@@ -192,6 +200,7 @@ class ProtectedUniqueArrayGene<T>(
             }
         }
         duplicates.forEach { killChild(it) }
+        Lazy.assert { !hasDuplicateElements() }
         if (!hasProtectedDuplicates()) {
             refreshProtectedBackup()
         }
@@ -308,6 +317,10 @@ class ProtectedUniqueArrayGene<T>(
             return false
         }
 
+        if (!hasProtectedDuplicates()) {
+            refreshProtectedBackup()
+        }
+
         for (i in 0 until protectedCount) {
             if (!elements[i].unsafeCopyValueFrom(gene.elements[i])) {
                 restoreProtectedFromBackup()
@@ -354,10 +367,8 @@ class ProtectedUniqueArrayGene<T>(
             closingTag = closingTag,
             separatorTag = separatorTag
         )
-        if (copy.children.size != this.children.size) {
-            throw IllegalStateException(
-                "copy and its template have different size of children, e.g., copy (${copy.children.size}) vs. template (${this.children.size})"
-            )
+        assert(copy.children.size == this.children.size) {
+            "copy and its template have different size of children, e.g., copy (${copy.children.size}) vs. template (${this.children.size})"
         }
         return copy
     }

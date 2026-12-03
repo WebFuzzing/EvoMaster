@@ -183,4 +183,70 @@ class ProtectedUniqueArrayGeneTest {
         assertFalse(plainArray.unsafeCopyValueFrom(protectedSet))
         assertEquals(1, protectedSet.getViewOfElements().size)
     }
+
+    @Test
+    fun mutationCheckIsSideEffectFreeAndRepairRestoresPriorValidProtectedPrefix() {
+        val roles = ProtectedUniqueArrayGene(
+            name = "roles",
+            template = StringGene("role_elem"),
+            protectedCount = 2,
+            maxSize = 4,
+            elements = mutableListOf(
+                StringGene("role_0", "captain"),
+                StringGene("role_1", "forward")
+            )
+        )
+
+        // Direct change without going through standardMutation; calling mutationCheck() repeatedly
+        // must not overwrite the protected backup.
+        roles.getViewOfElements()[0].value = "midfielder"
+        assertTrue(roles.mutationCheck())
+        assertTrue(roles.mutationCheck())
+
+        // Introduce a protected collision and repair: restores the last snapshotted valid prefix.
+        roles.getViewOfElements()[1].value = "midfielder"
+        assertFalse(roles.mutationCheck())
+        assertFalse(roles.isLocallyValid())
+
+        roles.repair()
+        assertTrue(roles.mutationCheck())
+        assertTrue(roles.isLocallyValid())
+        assertEquals(listOf("captain", "forward"), roles.getViewOfElements().map { it.value })
+    }
+
+    @Test
+    fun beforeChildMutationRefreshesBackupBeforeSaturatedProtectedMutation() {
+        val injector: Injector = LifecycleInjector.builder()
+            .withModules(*arrayOf<Module>(BaseModule(arrayOf("--blackBox", "false"), true)))
+            .build().createInjector()
+        val rand = injector.getInstance(Randomness::class.java).apply { updateSeed(123) }
+        val apc = injector.getInstance(AdaptiveParameterControl::class.java)
+        val mwc = injector.getInstance(MutationWeightControl::class.java)
+
+        val positions = listOf("FW", "GK")
+        val lineup = ProtectedUniqueArrayGene(
+            name = "lineup",
+            template = EnumGene("position", positions),
+            protectedCount = 2,
+            maxSize = 2,
+            elements = mutableListOf(
+                EnumGene("pos1", positions, 0),
+                EnumGene("pos2", positions, 1)
+            )
+        ).apply { doInitialize() }
+        assertEquals(listOf("FW", "GK"), lineup.getViewOfElements().map { it.getValueAsRawString() })
+
+        // Move to a different valid state than the initial backup ["FW", "GK"].
+        lineup.getViewOfElements()[0].index = 1
+        lineup.getViewOfElements()[1].index = 0
+        assertEquals(listOf("GK", "FW"), lineup.getViewOfElements().map { it.getValueAsRawString() })
+
+        // On this saturated 2-element domain, mutating either protected child collides and triggers repair().
+        // beforeChildMutation must have snapshotted ["GK", "FW"] right before mutating, so rollback preserves it
+        // instead of reverting to the stale initial ["FW", "GK"].
+        lineup.standardMutation(rand, apc, mwc)
+        assertTrue(lineup.mutationCheck())
+        assertTrue(lineup.isLocallyValid())
+        assertEquals(listOf("GK", "FW"), lineup.getViewOfElements().map { it.getValueAsRawString() })
+    }
 }
