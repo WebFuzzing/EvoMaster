@@ -187,4 +187,19 @@ class Neo4jInsertBuilderTest {
         assertEquals(listOf("BRONZE", "GOLD"), level.values)
         assertEquals("BRONZE", props[2].valueAsText())
     }
+
+    @Test
+    fun everyNodeGetsTheUniqueKeysOfItsLabelsAndItsCopiesKeepThem() {
+        val userKey = Neo4jUniqueKey("User", setOf("username"))
+        val schema = Neo4jSchema(emptyList(), listOf(userKey))
+
+        val action = Neo4jInsertBuilder.buildInsertActions(listOf(playerWithUser()), emptySet(), schema).single()
+        val copy = action.copy() as Neo4jDbAction
+
+        for (a in listOf(action, copy)) {
+            assertEquals(listOf(userKey), a.nodes.single { "User" in it.labels }.keys)
+            assertTrue(a.nodes.single { "Player" in it.labels }.keys.isEmpty())
+            assertFalse(a.representExistingData)
+        }
+    }
 }
