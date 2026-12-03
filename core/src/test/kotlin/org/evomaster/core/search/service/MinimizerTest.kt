@@ -6,6 +6,7 @@ import com.google.inject.Key
 import com.google.inject.TypeLiteral
 import com.netflix.governator.guice.LifecycleInjector
 import org.evomaster.core.BaseModule
+import org.evomaster.core.EMConfig
 import org.evomaster.core.TestUtils
 import org.evomaster.core.search.EvaluatedIndividual
 import org.evomaster.core.search.FitnessValue
@@ -19,6 +20,8 @@ import org.evomaster.core.search.tracer.Traceable
 import org.evomaster.core.search.tracer.TrackOperator
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import kotlin.math.min
 
 class MinimizerTest {
@@ -67,7 +70,7 @@ class MinimizerTest {
                 repeat(numberOfMainActions) {
                     val genes = mutableListOf<EnumGene<Double>>()
                     repeat(numberOfGenesPerAction) {
-                        val gene = EnumGene<Double>("$it", listOf(0.0, 0.25, 0.5, 0.75, 1.0), 0)
+                        val gene = EnumGene("$it", listOf(0.0, 0.25, 0.5, 0.75, 1.0), 0)
                         genes.add(gene)
                     }
                     mainActions.add(TestMainAction(genes))
@@ -207,11 +210,14 @@ class MinimizerTest {
         assertEquals(1, archive.extractSolution().individuals.first().individual.size())
     }
 
-    @Test
-    fun testMinimizerReducesIndividualToMultipleActions() {
+    @ParameterizedTest
+    @EnumSource
+    fun testMinimizerReducesIndividualToMultipleActions(minimizationStrategy: EMConfig.AdvancedMinimizationStrategy) {
         val injector = getInjector()
         val archive = injector.getInstance(Key.get(object : TypeLiteral<Archive<TestIndividual>>() {}))
         val ff = injector.getInstance(TestFitness::class.java)
+        val config = injector.getInstance(EMConfig::class.java)
+        config.advancedMinimizationStrategy = minimizationStrategy
 
         val ind = TestIndividual(3, 2)
         TestUtils.doInitializeIndividualForTesting(ind)
@@ -264,11 +270,14 @@ class MinimizerTest {
         assert(archive.extractSolution().individuals.all { it.individual.size() == 1 })
     }
 
-    @Test
-    fun testMinimizerCreatesDifferentIndividualForOneTarget() {
+    @ParameterizedTest
+    @EnumSource
+    fun testMinimizerCreatesDifferentIndividualForOneTarget(minimizationStrategy: EMConfig.AdvancedMinimizationStrategy) {
         val injector = getInjector()
         val archive = injector.getInstance(Key.get(object : TypeLiteral<Archive<TestIndividual>>() {}))
         val ff = injector.getInstance(TestFitness::class.java)
+        val config = injector.getInstance(EMConfig::class.java)
+        config.advancedMinimizationStrategy = minimizationStrategy
 
         val ind = TestIndividual(3, 2)
         TestUtils.doInitializeIndividualForTesting(ind)
@@ -300,5 +309,38 @@ class MinimizerTest {
         assertEquals(2, archive.extractSolution().individuals.size)
         assert(archive.extractSolution().individuals.any { it.individual.size() == 2 })
         assert(archive.extractSolution().individuals.any { it.individual.size() == 3 })
+    }
+
+    @Test
+    fun testMinimizerAlternativeStrategyRemovesMultipleMainActions() {
+        val injector = getInjector()
+        val archive = injector.getInstance(Key.get(object : TypeLiteral<Archive<TestIndividual>>() {}))
+        val ff = injector.getInstance(TestFitness::class.java)
+        val config = injector.getInstance(EMConfig::class.java)
+        config.advancedMinimizationStrategy = EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DDMIN
+
+        val ind = TestIndividual(20, 1)
+        TestUtils.doInitializeIndividualForTesting(ind)
+        ind.setValue(0, 0, 0.5)
+        ind.setValue(1, 0, 0.25)
+        ind.setValue(10, 0, 0.25)
+
+        ff.calculateCoverage(ind)?.run {
+            archive.addIfNeeded(this)
+        }
+
+        assertEquals(1, archive.extractSolution().individuals.size)
+
+        val coveredTargetsBeforeMinimization = archive.coveredTargets()
+        assertEquals(1, coveredTargetsBeforeMinimization.size)
+
+        val minimizer = injector.getInstance(Key.get(object : TypeLiteral<Minimizer<TestIndividual>>() {}))
+        minimizer.applyPhase()
+
+        val coveredTargetsAfterMinimization = archive.coveredTargets()
+        assertEquals(coveredTargetsBeforeMinimization, coveredTargetsAfterMinimization)
+
+        assertEquals(1, archive.extractSolution().individuals.size)
+        assert(archive.extractSolution().individuals.all { it.individual.size() == 3 })
     }
 }
