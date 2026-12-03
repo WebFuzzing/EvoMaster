@@ -314,7 +314,9 @@ public class ObjectiveRecorder {
             next = Math.max(next, e.getValue() + 1);
         }
         idMappingCounter.set(next);
-        SimpleLogger.info("Restored the ids of " + previous.size() + " targets from the previous SUT process");
+        if (SimpleLogger.isInfoEnabled()) {
+            SimpleLogger.info("Restored the ids of " + previous.size() + " targets from the previous SUT process");
+        }
     }
 
     public static String getDescriptiveId(int id) {

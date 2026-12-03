@@ -53,6 +53,13 @@ public class SimpleLogger {
     }
 
 
+    /**
+     * @return whether {@link #info(String)} prints, so that building an expensive message can be skipped
+     */
+    public static boolean isInfoEnabled(){
+        return Level.INFO.compareTo(threshold) >= 0;
+    }
+
     public static void debug(String message){
         printMessage(Level.DEBUG, message, null);
     }

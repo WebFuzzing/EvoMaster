@@ -27,12 +27,6 @@ public class AgentController {
     private static ObjectOutputStream out;
     private static ObjectInputStream in;
 
-    /**
-     * How long the agent waits for the driver to send the id mapping of the targets when it connects.
-     * The SUT does not start while it waits, so a driver that never sends it must not block it forever.
-     */
-    private static final int ID_MAPPING_TIMEOUT_MS = 10_000;
-
     public static void start(int port){
 
         try{
@@ -50,9 +44,9 @@ public class AgentController {
         /*
             The driver first sends the ids that earlier processes of the SUT gave to their targets.
             They are loaded here, before the SUT classes run, so that no target gets a new id first.
+            The driver always sends it, empty on the first start.
          */
         try {
-            socket.setSoTimeout(ID_MAPPING_TIMEOUT_MS);
             Object mapping = in.readObject();
             if (mapping instanceof Map) {
                 ObjectiveRecorder.restoreIdMapping((Map<String, Integer>) mapping);
@@ -61,14 +55,6 @@ public class AgentController {
             }
         } catch (Exception e) {
             SimpleLogger.error("Failure in reading the id mapping of the targets: " + e.getMessage(), e);
-        } finally {
-            try {
-                if (socket != null) {
-                    socket.setSoTimeout(0);
-                }
-            } catch (IOException e) {
-                SimpleLogger.error("Failure in resetting the socket timeout: " + e.getMessage(), e);
-            }
         }
 
         thread = new Thread(() ->{
