@@ -5,6 +5,8 @@ import com.google.inject.Guice
 import com.google.inject.Injector
 import com.google.inject.Provider
 import com.netflix.governator.guice.LifecycleInjector
+import com.sun.net.httpserver.HttpServer
+import io.restassured.RestAssured
 import org.evomaster.core.BaseModule
 import org.evomaster.core.EMConfig
 import org.evomaster.core.output.OutputFormat
@@ -16,10 +18,17 @@ import org.evomaster.core.search.Solution
 import org.evomaster.test.utils.py.PyLoader
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.URLClassLoader
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 class TestSuiteWriterTest{
 
@@ -117,6 +126,49 @@ class TestSuiteWriterTest{
         assertTrue(methods.any { it.name == "initClass" })
         assertTrue(methods.any { it.name == "tearDown" })
         assertTrue(methods.any { it.name == "initTest" })
+    }
+
+    @Test
+    fun testGeneratedSuiteDoesNotAddAnImplicitContentTypeCharset(@TempDir directory: Path) {
+        val injector = getInjector()
+        val config = injector.getInstance(EMConfig::class.java)
+        config.createTests = true
+        config.problemType = EMConfig.ProblemType.REST
+        config.outputFormat = OutputFormat.JAVA_JUNIT_5
+        config.outputFolder = directory.resolve("src").toString()
+        config.outputFilePrefix = "ContentTypeProbe"
+        config.outputFileSuffix = ""
+        val writer = injector.getInstance(TestSuiteWriter::class.java)
+        writer.writeTests(getEmptySolution(config), FakeController::class.qualifiedName!!, null)
+
+        val classes = directory.resolve("compiled")
+        CompilerForTestGenerated.compile(config.outputFormat, File(config.outputFolder), classes.toFile())
+        val received = LinkedBlockingQueue<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") {
+            received.add(it.requestHeaders.getFirst("Content-Type"))
+            it.requestBody.close()
+            it.sendResponseHeaders(204, -1)
+            it.close()
+        }
+        val previousConfig = RestAssured.config
+        val previousEncoding = RestAssured.urlEncodingEnabled
+        server.start()
+        try {
+            URLClassLoader(arrayOf(classes.toUri().toURL()), javaClass.classLoader).use { loader ->
+                loader.loadClass(config.outputFilePrefix).getMethod("initClass").invoke(null)
+                val url = "http://127.0.0.1:${server.address.port}/"
+                for (contentType in listOf("application/json", "application/json; charset=UTF-8", "application/octet-stream")) {
+                    RestAssured.given().contentType(contentType).body("{}").post(url).then().statusCode(204)
+                    assertEquals(contentType.lowercase().replace(" ", ""),
+                        received.poll(5, TimeUnit.SECONDS)?.lowercase()?.replace(" ", ""))
+                }
+            }
+        } finally {
+            RestAssured.config = previousConfig
+            RestAssured.urlEncodingEnabled = previousEncoding
+            server.stop(0)
+        }
     }
 
     @Test
