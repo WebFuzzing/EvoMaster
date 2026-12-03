@@ -25,6 +25,9 @@ on:
       - '!wfe.dockerfile'
       - 'docs/options.md'
   pull_request:
+    # The first 3 are the default types. 'ready_for_review' is needed to run the 'tests' job
+    # when a PR is changed from draft to ready, as that job is skipped on drafts.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: *code-paths
 
 
@@ -430,7 +433,8 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     needs: full-build-base
-    if: needs.setup.outputs.debug == 'false'
+    # These tests are very expensive, so skipped on draft PRs. On master there is no PR, so always run
+    if: needs.setup.outputs.debug == 'false' && github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
