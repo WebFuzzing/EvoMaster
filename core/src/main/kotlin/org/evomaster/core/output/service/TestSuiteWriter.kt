@@ -111,10 +111,18 @@ class TestSuiteWriter {
     @Inject
     private lateinit var statistics: Statistics
 
+    /**
+     * write each test suite of [suites] to a separate, self-contained file, with its own SUT instance.
+     */
     fun writeSuites(suites: List<TestSuiteCode>) {
         suites.forEach { suite -> writeTests(suite) }
     }
 
+    /**
+     * write test [suites] that share a single SUT instance to reduce the overhead
+     * of starting and stopping the SUT.
+     * Note that this option is currently supported only for JUnit 4 and JUnit 5.
+     */
     fun writeSharedSutSuites(suites: List<TestSuiteCode>, solution: Solution<*>, controllerName: String?, controllerInput: String?, timestamp: String = ""){
         val format = config.outputFormat
         if (!format.isJUnit())
