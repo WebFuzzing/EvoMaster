@@ -35,6 +35,7 @@ import org.evomaster.core.problem.rest.schema.SchemaLocation
 import org.evomaster.core.problem.rest.schema.SchemaOpenAPI
 import org.evomaster.core.problem.rest.schema.SchemaUtils
 import org.evomaster.core.problem.util.ActionBuilderUtil
+import org.evomaster.core.problem.util.HttpWsUtil
 import org.evomaster.core.search.action.Action
 import org.evomaster.core.search.gene.*
 import org.evomaster.core.search.gene.collection.*
@@ -864,7 +865,14 @@ object RestActionBuilderV3 {
         }
 
         val contentTypeGene = EnumGene<String>(RestGeneSpecialNames.CONTENT_TYPE.name, bodies.keys)
-        val bodyParam = BodyParam(gene, contentTypeGene)
+
+        val multipartParts = if (options.enableMultipartFormDataSupport) {
+            extractMultipartParts(bodies, schemaHolder, currentSchema, messages)
+        } else {
+            mapOf()
+        }
+
+        val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts)
             .apply { this.description = description }
 
         val ns = bodyParam.notSupportedContentTypes
@@ -875,6 +883,49 @@ object RestActionBuilderV3 {
 
         params.add(bodyParam)
     }
+
+    /**
+     * In multipart/form-data, each property of the schema is a part.
+     * For each one, extract whether it is a file (`format: binary`) and its declared `encoding` content type.
+     */
+    private fun extractMultipartParts(
+        bodies: Map<String, MediaType>,
+        schemaHolder: RestSchema,
+        currentSchema: SchemaOpenAPI,
+        messages: MutableList<String>
+    ): Map<String, PartMeta> {
+
+        val multipart = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value
+            ?: return mapOf()
+
+        val rawSchema = multipart.schema ?: return mapOf()
+        val ref = rawSchema.`$ref`
+        val schema = if (ref == null) {
+            rawSchema
+        } else {
+            SchemaUtils.getReferenceSchema(schemaHolder, currentSchema, ref, messages) ?: return mapOf()
+        }
+
+        val properties = schema.properties
+        if (properties.isNullOrEmpty()) {
+            messages.add("A multipart/form-data body has no properties in its schema, so it has no parts.")
+            return mapOf()
+        }
+
+        return properties.entries.associate { (name, propertySchema) ->
+            //both the encoding entry and its contentType are optional in OpenAPI
+            val encoding = multipart.encoding?.get(name)
+            val declared = encoding?.contentType?.let { firstContentType(it) }
+            //for arrays, `format: binary` is on the items
+            val isFile = propertySchema?.format.equals("binary", ignoreCase = true)
+                    || propertySchema?.items?.format.equals("binary", ignoreCase = true)
+            name to PartMeta(isFile = isFile, contentType = declared)
+        }
+    }
+
+    //encoding contentType can be a comma-separated list, take the first
+    private fun firstContentType(contentType: String): String? =
+        contentType.substringBefore(",").trim().takeIf { it.isNotEmpty() }
 
     private fun possiblyOptional(gene: Gene, required: Boolean?): Gene {
         if (required != true) {
@@ -1164,37 +1215,17 @@ object RestActionBuilderV3 {
                         gene
                     }
                 } else {
-                    try {
-                        createNonObjectGeneWithSchemaConstraints(
-                            schema,
-                            name,
-                            RegexGene::class.java,
-                            options,
-                            null,
-                            isInPath,
-                            examples,
-                            messages = messages
-                        )
-                    } catch (e: Exception) {
-                        /*
-                            TODO: if the Regex is syntactically invalid, we should warn
-                            the user. But, as we do not support 100% regex, might be an issue
-                            with EvoMaster. Anyway, in such cases, instead of crashing EM, let's just
-                            take it as a String.
-                            When 100% support, then tell user that it is his/her fault
-                         */
-                        LoggingUtil.uniqueWarn(log, "Cannot handle regex: ${schema.pattern}")
-                        createNonObjectGeneWithSchemaConstraints(
-                            schema,
-                            name,
-                            StringGene::class.java,
-                            options,
-                            null,
-                            isInPath,
-                            examples,
-                            messages = messages
-                        )//StringGene(name)
-                    }
+                    // this fallbacks to StringGene if RegexGene creation fails, handling exceptions and logging
+                    createNonObjectGeneWithSchemaConstraints(
+                        schema,
+                        name,
+                        RegexGene::class.java,
+                        options,
+                        null,
+                        isInPath,
+                        examples,
+                        messages = messages
+                    )
                 }
             }
 
@@ -1561,6 +1592,8 @@ object RestActionBuilderV3 {
      * Build a gene that samples strings matching the given JVM regex.
      * Used for advanced string formats where we only need to produce syntactically valid values,
      * not to strictly validate every RFC edge case.
+     * Since [org.evomaster.core.parser.RegexHandler.createGeneForJVM] can throw on unsupported regexes,
+     * this method can also throw. This should only be used for constants defined by us.
      */
     private fun regexGene(name: String, regex: String): Gene {
         return RegexHandler.createGeneForJVM(regex).apply { this.name = name }
@@ -2332,7 +2365,15 @@ object RestActionBuilderV3 {
                     eg,  min and max
                     also, isInPath
                  */
-                RegexHandler.createGeneForEcma262(schema.pattern).apply { this.name = name }
+                /*
+                    TODO: if the Regex is syntactically invalid, we should warn
+                    the user. But, as we do not support 100% regex, might be an issue
+                    with EvoMaster. Anyway, in such cases, instead of crashing EM, let's just
+                    take it as a String.
+                    When 100% support, then tell user that it is his/her fault
+                */
+                RegexHandler.attemptToCreateGeneForEcma262(schema.pattern)?.apply { this.name = name }
+                    ?: buildStringGene(name, options, schema, isInPath) // fallback to StringGene
             }
 
             ArrayGene::class.java -> {

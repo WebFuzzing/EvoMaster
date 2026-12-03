@@ -1,5 +1,9 @@
 # Seminars/Presentations
 
+* 2026: *Verifying REST API Security with Fuzzing*.
+  Presentation given at Nordic APIs Platform Summit 2026.
+  [[PDF](slides/2026_nordicapis.pdf)]
+
 * 2025: *Fuzz Testing Web APIs: Overview of Existing Tools*.
   Presentation given at TestCon 2025.
   [[PDF](slides/2025_testcon.pdf)]
