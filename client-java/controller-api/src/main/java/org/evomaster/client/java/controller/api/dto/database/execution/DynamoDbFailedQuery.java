@@ -22,6 +22,21 @@ public class DynamoDbFailedQuery {
      */
     public Map<String, DynamoDbKeyScalarTypeDto> missingPrimaryKeyAttributes = new LinkedHashMap<>();
 
+    /**
+     * Observed string values for missing base-table primary-key attributes, used only to infer
+     * formats and never copied as new keys.
+     * Key -> missing base-table primary-key attribute name.
+     * Value -> a sample string value observed for that attribute in existing table items.
+     */
+    public Map<String, String> primaryKeyValueExamples = new LinkedHashMap<>();
+
+    /**
+     * Semantic attribute formats reported by enhanced-client attribute converters.
+     * Key -> DynamoDB attribute name from the table's enhanced-client schema.
+     * Value -> semantic format identifier (e.g. "date-time", "date", "uuid", "int32"), or {@code null} if unspecified.
+     */
+    public Map<String, String> primaryKeyFormats = new LinkedHashMap<>();
+
     public DynamoDbFailedQuery() {
     }
 
