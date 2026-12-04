@@ -16,6 +16,7 @@ import org.evomaster.core.DocumentationLinks.EM_ISSUES_LINK
 import org.evomaster.core.config.ConfigProblemException
 import org.evomaster.core.llm.service.LlmService
 import org.evomaster.core.logging.LoggingUtil
+import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.output.TestSuiteCode
 import org.evomaster.core.output.TestSuiteSplitter
 import org.evomaster.core.output.clustering.SplitResult
@@ -811,10 +812,18 @@ class Main {
                     it.getFileName(),
                     snapshotTimestamp,
                     controllerInfoDto?.fullName,
-                    controllerInfoDto?.executableFullPath
+                    controllerInfoDto?.executableFullPath,
+                    if (config.testSuiteLifecycle == EMConfig.TestSuiteLifecycle.SHARED_SUT && config.outputFormat.isJUnit())
+                        writer.sharedBaseName(solution) else null
                 )
             }
-            suites.forEach { suite -> writer.writeTests(suite) }
+
+            when(config.testSuiteLifecycle){
+                EMConfig.TestSuiteLifecycle.SELF_CONTAINED -> writer.writeSuites(suites)
+                EMConfig.TestSuiteLifecycle.SHARED_SUT -> writer.writeSharedSutSuites(
+                    suites, solution, controllerInfoDto?.fullName, controllerInfoDto?.executableFullPath, snapshotTimestamp
+                )
+            }
 
             if (config.problemType == EMConfig.ProblemType.RPC) {
                 //TODO what is this? need to clarify
