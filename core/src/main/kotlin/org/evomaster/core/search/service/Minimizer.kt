@@ -17,7 +17,7 @@ import org.evomaster.core.search.service.time.TimeBoxedPhase
 import org.evomaster.core.database.sql.SqlAction
 import org.evomaster.core.search.service.minimizer.AdaptiveDeltaDebuggingMainActionsListMinimizer
 import org.evomaster.core.search.service.minimizer.MainActionsListMinimizer
-import org.evomaster.core.search.service.minimizer.OneAtATimeMainActionsListMinimizer
+import org.evomaster.core.search.service.minimizer.DepthFirstMainActionsListMinimizer
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -225,13 +225,13 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
 
         val mainActionsListMinimizer: MainActionsListMinimizer<T> =
             when (config.advancedMinimizationStrategy) {
-                EMConfig.AdvancedMinimizationStrategy.ONE_AT_A_TIME -> OneAtATimeMainActionsListMinimizer(
-                    isAddedToTheArchive
-                )
+                EMConfig.AdvancedMinimizationStrategy.DEPTH_FIRST -> {
+                    DepthFirstMainActionsListMinimizer(isAddedToTheArchive)
+                }
 
-                EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DDMIN -> AdaptiveDeltaDebuggingMainActionsListMinimizer(
-                    isAddedToTheArchive
-                )
+                EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DELTA_DEBUGGING -> {
+                    AdaptiveDeltaDebuggingMainActionsListMinimizer(isAddedToTheArchive)
+                }
             }
 
         current.forEach {

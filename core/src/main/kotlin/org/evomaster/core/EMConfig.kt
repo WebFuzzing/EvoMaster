@@ -3154,18 +3154,18 @@ class EMConfig {
     @Experimental
     @DependsOnTrueFor("enableAdvancedMinimization")
     @Cfg("Strategy to apply when removing main actions during the advanced minimization.")
-    var advancedMinimizationStrategy = AdvancedMinimizationStrategy.ONE_AT_A_TIME
+    var advancedMinimizationStrategy = AdvancedMinimizationStrategy.DEPTH_FIRST
 
     enum class AdvancedMinimizationStrategy {
         /**
-         * remove one main action at a time considering every feasible combination it produces
+         * apply a depth first like minimization algorithm for main actions removal
          */
-        ONE_AT_A_TIME,
+        DEPTH_FIRST,
 
         /**
          * apply the adaptive delta-debugging minimization algorithm for main actions removal
          */
-        ADAPTIVE_DDMIN
+        ADAPTIVE_DELTA_DEBUGGING
     }
 
     @FilePath(true,false)

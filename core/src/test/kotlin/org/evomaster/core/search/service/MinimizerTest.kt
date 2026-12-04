@@ -317,7 +317,7 @@ class MinimizerTest {
         val archive = injector.getInstance(Key.get(object : TypeLiteral<Archive<TestIndividual>>() {}))
         val ff = injector.getInstance(TestFitness::class.java)
         val config = injector.getInstance(EMConfig::class.java)
-        config.advancedMinimizationStrategy = EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DDMIN
+        config.advancedMinimizationStrategy = EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DELTA_DEBUGGING
 
         val ind = TestIndividual(20, 1)
         TestUtils.doInitializeIndividualForTesting(ind)

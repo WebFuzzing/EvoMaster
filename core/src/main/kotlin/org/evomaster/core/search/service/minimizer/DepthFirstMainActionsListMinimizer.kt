@@ -2,7 +2,7 @@ package org.evomaster.core.search.service.minimizer
 
 import org.evomaster.core.search.Individual
 
-class OneAtATimeMainActionsListMinimizer<T: Individual> (
+class DepthFirstMainActionsListMinimizer<T: Individual> (
     override val isAddedToTheArchive: (T) -> Boolean
 ) : MainActionsListMinimizer<T> {
     /**
