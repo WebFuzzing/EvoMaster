@@ -1,6 +1,7 @@
 package org.evomaster.client.java.instrumentation;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
 
 public class OpenSearchCommand implements Serializable {
@@ -16,19 +17,22 @@ public class OpenSearchCommand implements Serializable {
     private final String method;
 
     /**
-     * Executed operation query argument
+     * JSON representation of the executed operation query.
+     *
+     * This is intentionally stored as a String because OpenSearch client query
+     * objects are JSON-serializable, but are not Java-serializable.
      */
-    private final Object query;
+    private final String queryJson;
 
     /**
      * Elapsed execution time
      */
     private final long executionTime;
 
-    public OpenSearchCommand(List<String> index, String method, Object query, long executionTime) {
-        this.index = index;
+    public OpenSearchCommand(List<String> index, String method, String queryJson, long executionTime) {
+        this.index = index == null ? null : new ArrayList<>(index);
         this.method = method;
-        this.query = query;
+        this.queryJson = queryJson;
         this.executionTime = executionTime;
     }
 
@@ -36,8 +40,8 @@ public class OpenSearchCommand implements Serializable {
         return method;
     }
 
-    public Object getQuery() {
-        return query;
+    public String getQuery() {
+        return queryJson;
     }
 
     public List<String> getIndex() {
