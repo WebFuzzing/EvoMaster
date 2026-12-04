@@ -872,6 +872,10 @@ object RestActionBuilderV3 {
             mapOf()
         }
 
+        if (multipartParts.isNotEmpty()) {
+            gene = withMinimalFiles(gene, bodies, multipartParts)
+        }
+
         val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts)
             .apply { this.description = description }
 
@@ -921,6 +925,50 @@ object RestActionBuilderV3 {
                     || propertySchema?.items?.format.equals("binary", ignoreCase = true)
             name to PartMeta(isFile = isFile, contentType = declared)
         }
+    }
+
+    /**
+     * A file part whose content type is declared in `encoding` always gets the minimal valid file of that type,
+     * which passes content checks (eg magic bytes), instead of a random string.
+     */
+    private fun withMinimalFiles(gene: Gene, bodies: Map<String, MediaType>, parts: Map<String, PartMeta>): Gene {
+
+        val obj = gene.getWrappedGene(ObjectGene::class.java) ?: return gene
+        //only plain objects are rebuilt, as for the schema of a multipart body
+        if (obj::class != ObjectGene::class || obj.template != null || obj.additionalFields != null) {
+            return gene
+        }
+
+        val encoding = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value?.encoding
+
+        val fields = obj.fixedFields.map { field ->
+            if (parts[field.name]?.isFile != true) {
+                return@map field
+            }
+            val declared = encoding?.get(field.name)?.contentType
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf()
+            val files = MinimalFiles.forContentTypes(declared)
+            if (files.isEmpty()) field else withMinimalFiles(field, files)
+        }
+
+        val rebuilt = ObjectGene(obj.name, fields, obj.refType, obj.isFixed, null, null)
+        return when (gene) {
+            obj -> rebuilt
+            is OptionalGene -> OptionalGene(gene.name, rebuilt, gene.isActive, gene.requestSelection, gene.searchPercentageActive)
+            else -> gene
+        }
+    }
+
+    private fun withMinimalFiles(gene: Gene, files: List<String>): Gene = when (gene) {
+        is StringGene -> EnumGene(gene.name, files)
+        is OptionalGene -> OptionalGene(gene.name, withMinimalFiles(gene.gene, files),
+            gene.isActive, gene.requestSelection, gene.searchPercentageActive)
+        is NullableGene -> NullableGene(gene.name, withMinimalFiles(gene.gene, files), gene.isActive, gene.nullLabel)
+        //for arrays, on the template used to create the elements
+        is ArrayGene<*> -> if (gene.getViewOfElements().isNotEmpty()) gene
+            else ArrayGene(gene.name, withMinimalFiles(gene.template, files), gene.uniqueElements, gene.maxSize, gene.minSize)
+        else -> gene
     }
 
     //encoding contentType can be a comma-separated list, take the first
