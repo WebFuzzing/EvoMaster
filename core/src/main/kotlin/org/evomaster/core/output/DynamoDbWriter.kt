@@ -1,6 +1,5 @@
 package org.evomaster.core.output
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.apache.commons.text.StringEscapeUtils
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbAttributeValueDto
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbValueTypeDto
@@ -8,13 +7,12 @@ import org.evomaster.core.database.dynamodb.DynamoDbValueType
 import org.evomaster.core.search.action.EvaluatedDynamoDbAction
 import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
+import org.evomaster.core.utils.JsonSupport
 
 /**
  * Generates DynamoDB initialization code for emitted tests.
  */
 object DynamoDbWriter {
-
-    private val ddbJsonMapper = ObjectMapper()
 
     /**
      * Generates DynamoDB insert actions for a test case.
@@ -52,7 +50,7 @@ object DynamoDbWriter {
                     DynamoDbValueType.STRING_SET,
                     DynamoDbValueType.NUMBER_SET,
                     DynamoDbValueType.NULL -> {
-                        val ddbJson = ddbJsonMapper.writeValueAsString(toDynamoDbJsonNode(attribute.toDto()))
+                        val ddbJson = JsonSupport.JACKSON.writeValueAsString(toDynamoDbJsonNode(attribute.toDto()))
                         "\"${escape(ddbJson, format)}\""
                     }
                     DynamoDbValueType.STRING -> {
