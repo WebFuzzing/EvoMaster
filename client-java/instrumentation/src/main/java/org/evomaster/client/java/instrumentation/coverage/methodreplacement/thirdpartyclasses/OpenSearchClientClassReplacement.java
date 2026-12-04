@@ -27,6 +27,7 @@ public class OpenSearchClientClassReplacement extends ThirdPartyMethodReplacemen
     private static final String SEARCH_METHOD = "search";
     private static final String INDEX_METHOD = "index";
     private static final String GET_QUERY_METHOD = "query";
+    private static final String JSON_STRING_METHOD = "toJsonString";
 
     @Override
     protected String getNameOfThirdPartyTargetClass() {
@@ -74,13 +75,20 @@ public class OpenSearchClientClassReplacement extends ThirdPartyMethodReplacemen
     }
 
     private static void addOpenSearchInfo(String method, Object query, long executionTime) {
-        OpenSearchCommand info = new OpenSearchCommand(getIndex(query), method, getQuery(query), executionTime);
+        OpenSearchCommand info = new OpenSearchCommand(getIndex(query), method, getQueryJson(query), executionTime);
         ExecutionTracer.addOpenSearchInfo(info);
     }
 
-    private static Object getQuery(Object query) {
+    private static String getQueryJson(Object query) {
         try {
-            return query.getClass().getMethod(GET_QUERY_METHOD).invoke(query);
+            Object openSearchQuery = query.getClass().getMethod(GET_QUERY_METHOD).invoke(query);
+            if (openSearchQuery == null) {
+                return null;
+            }
+
+            return (String) openSearchQuery.getClass()
+                .getMethod(JSON_STRING_METHOD)
+                .invoke(openSearchQuery);
         } catch (IllegalAccessException | InvocationTargetException | NoSuchMethodException e) {
             return null;
         }

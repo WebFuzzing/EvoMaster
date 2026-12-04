@@ -41,6 +41,21 @@ class OpenSearchQueryParserTest {
     }
 
     @Test
+    void parsesSerializedStringTermQuery() {
+        Query query = Query.of(q -> q.term(t -> t
+            .field("age")
+            .value(FieldValue.of(42L))));
+
+        String queryJson = query.toJsonString();
+
+        QueryOperation operation = parser.parse(queryJson);
+
+        TermOperation<?> term = assertInstanceOf(TermOperation.class, operation);
+        assertEquals("age", term.getFieldName());
+        assertEquals(42L, term.getValue());
+    }
+
+    @Test
     void returnsNullForUnsupportedQueryKind() {
         Query query = Query.of(q -> q.match(m -> m
             .field("name")
