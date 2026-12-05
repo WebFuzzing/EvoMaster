@@ -23,15 +23,15 @@ import org.slf4j.LoggerFactory
  *
  * Mirrors [org.evomaster.core.search.gene.ObjectGene]'s [CompositeConditionalFixedGene] design:
  * - When [isFixed] is `true`, the list structure is fixed (no additions or removals; may be empty `[]`).
- * - When [isFixed] is `false`, [template] is required and shallow mutations may append new elements
- *   cloned from [template] up to [maxSize] or remove trailing elements down to [minSize] (protecting
- *   the initial `0 until minSize` prefix).
+ * - When [isFixed] is `false`, [templates] is required and shallow mutations may append new elements
+ *   cloned from one of [templates] up to [maxSize] or remove trailing elements down to [minSize]
+ *   (protecting the initial `0 until minSize` prefix).
  */
 open class HeterogeneousListGene(
     name: String,
     elements: List<Gene>,
     isFixed: Boolean = true,
-    val template: Gene? = null,
+    templates: List<Gene> = emptyList(),
     var maxSize: Int? = null,
     var minSize: Int? = null
 ) : CollectionGene, CompositeConditionalFixedGene(name, isFixed, elements.toMutableList()) {
@@ -39,11 +39,20 @@ open class HeterogeneousListGene(
     /**
      * Convenience constructor for a fixed-structure heterogeneous list (including empty `[]`).
      */
-    constructor(name: String, elements: List<Gene>) : this(name, elements, isFixed = true, template = null)
+    constructor(name: String, elements: List<Gene>) : this(name, elements, isFixed = true, templates = emptyList())
 
     companion object {
         private val log: Logger = LoggerFactory.getLogger(HeterogeneousListGene::class.java)
         const val MAX_SIZE = ArrayGene.MAX_SIZE
+    }
+
+    /**
+     * Immutable copy of the element templates available when [isFixed] is `false`.
+     */
+    val templates: List<Gene> = templates.toList()
+
+    private val validTemplates: List<Gene> = this.templates.filterNot {
+        it is CycleObjectGene || it is LimitObjectGene
     }
 
     /**
@@ -53,13 +62,13 @@ open class HeterogeneousListGene(
         get() = getViewOfChildren()
 
     init {
-        if (isFixed && template != null) {
-            throw IllegalArgumentException("Cannot specify template when HeterogeneousListGene is fixed")
+        if (isFixed && this.templates.isNotEmpty()) {
+            throw IllegalArgumentException("Cannot specify templates when HeterogeneousListGene is fixed")
         }
-        if (!isFixed && template == null) {
-            throw IllegalArgumentException("Must specify template when HeterogeneousListGene is not fixed")
+        if (!isFixed && this.templates.isEmpty()) {
+            throw IllegalArgumentException("Must specify templates when HeterogeneousListGene is not fixed")
         }
-        if (!isFixed && (template is CycleObjectGene || template is LimitObjectGene)) {
+        if (!isFixed && validTemplates.isEmpty()) {
             minSize = 0
             maxSize = 0
             killAllChildren()
@@ -119,10 +128,11 @@ open class HeterogeneousListGene(
     }
 
     /**
-     * Instantiates and randomizes a fresh element cloned from [template] without attaching [template] to [children].
+     * Instantiates and randomizes a fresh element cloned from one of [validTemplates]
+     * without attaching any template to [children].
      */
     private fun createRandomElement(randomness: Randomness): Gene {
-        val copy = template!!.copy()
+        val copy = randomness.choose(validTemplates).copy()
         copy.name = "${name}_${elements.size}"
         if (this.initialized) {
             copy.doInitialize(randomness)
@@ -244,11 +254,12 @@ open class HeterogeneousListGene(
             return result
         }
 
-        if (!template!!.possiblySame(gene.template!!) ||
+        if (templates.size != gene.templates.size ||
+            !templates.indices.all { templates[it].possiblySame(gene.templates[it]) } ||
             gene.elements.size < getMinSizeOrDefault() ||
             (maxSize != null && gene.elements.size > maxSize!!)
         ) {
-            LoggingUtil.uniqueWarn(log, "cannot bind mutable HeterogeneousListGene with incompatible template or size")
+            LoggingUtil.uniqueWarn(log, "cannot bind mutable HeterogeneousListGene with incompatible templates or size")
             return false
         }
 
@@ -270,7 +281,7 @@ open class HeterogeneousListGene(
             name = name,
             elements = elements.map(Gene::copy),
             isFixed = isFixed,
-            template = template?.copy(),
+            templates = templates.map(Gene::copy),
             maxSize = maxSize,
             minSize = minSize
         )
