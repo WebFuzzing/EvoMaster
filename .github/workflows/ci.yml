@@ -38,7 +38,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 env:
-  evomaster-version: 6.2.1
+  evomaster-version: 6.3.0
   release-jdk: 21
   build-jdk: 17
   java-distribution: temurin
