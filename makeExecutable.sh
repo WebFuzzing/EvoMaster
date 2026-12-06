@@ -25,7 +25,7 @@ else
     exit 1
 fi
 
-VERSION=6.3.0
+VERSION=6.3.1
 
 RELEASE=release
 BUILD=build

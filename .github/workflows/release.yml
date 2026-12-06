@@ -8,7 +8,7 @@ on:
       - "v*"
 
 env:
-  evomaster-version: 6.3.0
+  evomaster-version: 6.3.1
   jdk-jar: 17
   jdk-jpackage: 21
   java-distribution: temurin
