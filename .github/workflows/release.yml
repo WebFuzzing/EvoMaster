@@ -64,6 +64,10 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: webfuzzing/evomaster
+          # use version without the 'v' prefix of the git tag
+          tags: |
+            type=raw,value=${{ env.evomaster-version }}
+            type=raw,value=latest
       - name: Login to DockerHub
         uses: docker/login-action@v3
         with:
@@ -188,6 +192,8 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v1
         with:
+          # release title without the 'v' prefix of the git tag
+          name: ${{ env.evomaster-version }}
           body: "See release notes at [release_notes.md](https://github.com/WebFuzzing/EvoMaster/blob/master/release_notes.md)."
           prerelease: false
           draft: false
