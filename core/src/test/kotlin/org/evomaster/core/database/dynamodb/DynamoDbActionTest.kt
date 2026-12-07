@@ -9,7 +9,6 @@ import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDb
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.collection.HeterogeneousListGene
 import org.evomaster.core.search.gene.collection.ProtectedUniqueArrayGene
-import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -154,20 +153,5 @@ class DynamoDbActionTest {
         assertEquals(dto, action.attributes.single().toDto())
         assertTrue((gene as ObjectGene).fixedFields.first { it.name == "emptyAwards" } is HeterogeneousListGene)
         assertTrue(gene.fixedFields.first { it.name == "roles" } is ProtectedUniqueArrayGene<*>)
-    }
-
-    @Test
-    fun copyPreservesSeedKeyEvenAfterAttributeMutation() {
-        val original = DynamoDbAction(
-            "WorldCupPlayers",
-            listOf(DynamoDbAttributeGene("country", DynamoDbValueType.STRING, StringGene("country", "Argentina"))),
-            "WorldCupPlayers|country:STRING=Argentina"
-        )
-        val copy = original.copy() as DynamoDbAction
-        (copy.attributes.single().gene as StringGene).value = "Uruguay"
-
-        assertEquals("WorldCupPlayers|country:STRING=Argentina", original.seedKey)
-        assertEquals(original.seedKey, copy.seedKey)
-        assertEquals("WorldCupPlayers|country:STRING=Uruguay", copy.insertionKey())
     }
 }

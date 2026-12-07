@@ -32,6 +32,11 @@ object DynamoDbInsertBuilder {
     /** Maximum number of significant digits supported by DynamoDB's Number (`N`) data type. */
     private const val DYNAMODB_MAX_NUMBER_PRECISION = 38
 
+    /** Pairs an inferred insertion action with the canonical seedKey of its originating failed query. */
+    data class SeededAction(
+        val action: DynamoDbAction,
+        val seedKey: String
+    )
     /**
      * Builds unique, supported DynamoDB insertion actions from failed equality reads.
      * Only absent primary-key values are randomized; inferred values retain their seeds.
@@ -45,11 +50,22 @@ object DynamoDbInsertBuilder {
         failedQueries: List<DynamoDbFailedQuery>,
         existingInsertionKeys: Set<String> = emptySet(),
         randomness: Randomness = Randomness()
-    ): List<DynamoDbAction> = failedQueries
-        .mapNotNull { toActionOrNull(it, randomness) }
-        .filterNot { it.insertionKey() in existingInsertionKeys || it.seedKey in existingInsertionKeys }
+    ): List<DynamoDbAction> = buildSeededInsertActions(failedQueries, existingInsertionKeys, randomness)
+        .map { it.action }
+
+    /**
+     * Builds unique, supported DynamoDB insertion actions paired with their pre-randomization query
+     * seedKeys so callers can track deduplication metadata outside [DynamoDbAction].
+     */
+    fun buildSeededInsertActions(
+        failedQueries: List<DynamoDbFailedQuery>,
+        existingInsertionKeys: Set<String> = emptySet(),
+        randomness: Randomness = Randomness()
+    ): List<SeededAction> = failedQueries
+        .mapNotNull { toSeededActionOrNull(it, randomness) }
+        .filterNot { it.action.insertionKey() in existingInsertionKeys || it.seedKey in existingInsertionKeys }
         .distinctBy { it.seedKey }
-        .distinctBy { it.insertionKey() }
+        .distinctBy { it.action.insertionKey() }
 
     /**
      * Builds insertion actions defaulting to no existing insertion keys.
@@ -66,7 +82,7 @@ object DynamoDbInsertBuilder {
     /**
      * Converts one failed read into an insertion action, or returns null when it is incomplete.
      */
-    private fun toActionOrNull(query: DynamoDbFailedQuery, randomness: Randomness): DynamoDbAction? {
+    private fun toSeededActionOrNull(query: DynamoDbFailedQuery, randomness: Randomness): SeededAction? {
         val tableName = query.tableName
         val queryAttributes = query.attributes
         if (tableName.isNullOrBlank() || queryAttributes.isNullOrEmpty()) return null
@@ -100,7 +116,7 @@ object DynamoDbInsertBuilder {
         }
         missingKeys.forEach { it.gene.randomize(randomness, false) }
 
-        return DynamoDbAction(tableName, attributes + missingKeys, seedKey)
+        return SeededAction(DynamoDbAction(tableName, attributes + missingKeys), seedKey)
     }
 
     /** Converts a supported scalar, set, or composite DynamoDB attribute into its evolvable representation. */

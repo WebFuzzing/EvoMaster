@@ -654,19 +654,22 @@ abstract class ApiWsStructureMutator : StructureMutator() {
         failedQueries: List<DynamoDbFailedQuery>
     ): List<EnvironmentAction> {
 
-        val existingKeys = ind.seeInitializingActions()
-            .filterIsInstance<DynamoDbAction>()
-            .flatMap { listOf(it.insertionKey(), it.seedKey) }
-            .toSet()
+        val existingKeys = ind.dynamoDbSeedKeys.deduplicationKeys(
+            ind.seeInitializingActions().filterIsInstance<DynamoDbAction>()
+        )
 
-        val addedActions = DynamoDbInsertBuilder.buildInsertActions(
+        val seededActions = DynamoDbInsertBuilder.buildSeededInsertActions(
             failedQueries,
             existingKeys,
             randomness
         )
+        val addedActions = seededActions.map { it.action }
 
         if (addedActions.isNotEmpty()) {
             ind.addInitializingActions(actions = addedActions)
+            seededActions.forEach { (action, seedKey) ->
+                ind.dynamoDbSeedKeys.record(action, seedKey)
+            }
             BindingBuilder.bindDynamoDbInsertActionsToInputs(
                 addedActions,
                 ind.seeFullTreeGenes(ActionFilter.NO_INIT)
