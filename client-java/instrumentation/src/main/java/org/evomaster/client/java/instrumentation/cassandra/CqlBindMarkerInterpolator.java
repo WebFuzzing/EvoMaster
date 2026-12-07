@@ -411,10 +411,11 @@ public class CqlBindMarkerInterpolator {
             return NULL_LITERAL;
         }
 
-        Method codecFor = Class.forName(CODEC_REGISTRY_CLASS).getMethod(METHOD_CODEC_FOR, Object.class);
+        ClassLoader loader = codecRegistry.getClass().getClassLoader();
+        Method codecFor = Class.forName(CODEC_REGISTRY_CLASS, true, loader).getMethod(METHOD_CODEC_FOR, Object.class);
         Object codec = codecFor.invoke(codecRegistry, value);
 
-        Method format = Class.forName(TYPE_CODEC_CLASS).getMethod(METHOD_FORMAT, Object.class);
+        Method format = Class.forName(TYPE_CODEC_CLASS, true, loader).getMethod(METHOD_FORMAT, Object.class);
         return (String) format.invoke(codec, value);
     }
 
