@@ -15,6 +15,8 @@ import org.evomaster.core.search.gene.string.StringGene
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import java.math.BigDecimal
 
 /** Tests generated DynamoDB initialization code. */
@@ -150,8 +152,9 @@ class DynamoDbWriterTest {
     }
 
     /** Generated scalar, document, set, and null calls must compile and preserve their DynamoDB types and values. */
-    @Test
-    fun generatedValuesCompileAndRoundTripThroughTheDsl() {
+    @ParameterizedTest
+    @EnumSource(OutputFormat::class, names = ["KOTLIN_JUNIT_5", "JAVA_JUNIT_5"])
+    fun generatedValuesCompileAndRoundTripThroughTheDsl(format: OutputFormat) {
         val playerName = "Lionel O'Brien \"Messi\"\n\\captain${'$'}10"
         val document = DynamoDbDtoUtils.fromPlainValue(
             "squad",
@@ -182,8 +185,6 @@ class DynamoDbWriterTest {
         action.setLocalId("world-cup-round-trip")
         val result = DynamoDbActionResult(action.getLocalId()).also { it.setInsertExecutionResult(true) }
 
-        // TODO: also compile and round-trip OutputFormat.JAVA_JUNIT_5 once CompilerForTestGenerated supports Java compilation.
-        val format = OutputFormat.KOTLIN_JUNIT_5
         val lines = Lines(format)
         DynamoDbWriter.handleDynamoDbInitialization(
             format,
@@ -193,19 +194,35 @@ class DynamoDbWriterTest {
             skipFailure = false
         )
         val output = lines.toString()
-        val prefix = output.substringBefore("val insertions_dynamodb_result")
-        val className = "WorldCupKotlinInsertions"
-        val code = """
-            import org.evomaster.client.java.controller.SutHandler;
-            import org.evomaster.client.java.controller.api.dto.database.operations.*;
-            import org.evomaster.client.java.controller.dynamodb.dsl.DynamoDbDsl.dynamoDb
-            class $className {
-                fun setup(controller: SutHandler) { $output }
-                fun build(): List<DynamoDbInsertionDto> { $prefix return insertions_dynamodb }
-            }
-        """.trimIndent()
+        val (className, code) = if (format.isJava()) {
+            val prefix = output.substringBefore("DynamoDbInsertionResultsDto insertions_dynamodb_result")
+            val name = "WorldCupJavaInsertions"
+            name to """
+                import java.util.List;
+                import org.evomaster.client.java.controller.SutHandler;
+                import org.evomaster.client.java.controller.api.dto.database.operations.*;
+                import static org.evomaster.client.java.controller.dynamodb.dsl.DynamoDbDsl.dynamoDb;
+                public class $name {
+                    public void setup(SutHandler controller) { $output }
+                    public List<DynamoDbInsertionDto> build() { $prefix return insertions_dynamodb; }
+                }
+            """.trimIndent()
+        } else {
+            val prefix = output.substringBefore("val insertions_dynamodb_result")
+            val name = "WorldCupKotlinInsertions"
+            name to """
+                import org.evomaster.client.java.controller.SutHandler
+                import org.evomaster.client.java.controller.api.dto.database.operations.*
+                import org.evomaster.client.java.controller.dynamodb.dsl.DynamoDbDsl.dynamoDb
+                class $name {
+                    fun setup(controller: SutHandler) { $output }
+                    fun build(): List<DynamoDbInsertionDto> { $prefix return insertions_dynamodb }
+                }
+            """.trimIndent()
+        }
         CompilerForTestGenerated.compile(format, code, className)
         val compiled = javaClass.classLoader.loadClass(className)
+        @Suppress("UNCHECKED_CAST")
         val insertions = compiled.getMethod("build").invoke(compiled.getConstructor().newInstance()) as
             List<DynamoDbInsertionDto>
         val attributes = insertions.single().attributes.associateBy { it.attributeName }
