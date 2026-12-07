@@ -326,12 +326,15 @@ public class CassandraHandlerTest {
     }
 
     @Test
-    public void testMalformedSelectCommand_throws() {
+    public void testMalformedSelectCommand_getsMaxDistance() {
         // starts with SELECT (so it is buffered) but is not valid CQL beyond that: the table
-        // reference can't be resolved, and that's not an expected/routine outcome, so it throws
+        // reference can't be resolved, which must not fail the whole test evaluation
         handler.handle(command("SELECT"));
 
-        assertThrows(RuntimeException.class, handler::getEvaluatedCqlCommands);
+        List<CqlCommandWithDistance> evaluated = assertDoesNotThrow(handler::getEvaluatedCqlCommands);
+
+        assertEquals(1, evaluated.size());
+        assertEquals(Double.MAX_VALUE, evaluated.get(0).getCqlDistanceWithMetrics().getCqlDistance());
     }
 
     @Test
@@ -396,12 +399,13 @@ public class CassandraHandlerTest {
     }
 
     @Test
-    public void testNoCqlSessionSet_throwsIllegalStateException() {
+    public void testNoCqlSessionSet_heuristicsAreSkipped() {
         CassandraHandler handlerWithoutSession = new CassandraHandler();
 
         handlerWithoutSession.handle(command("SELECT * FROM " + KEYSPACE + "." + TABLE + " WHERE id = 1"));
 
-        assertThrows(IllegalStateException.class, handlerWithoutSession::getEvaluatedCqlCommands);
+        assertTrue(handlerWithoutSession.getEvaluatedCqlCommands().isEmpty());
+        assertTrue(handlerWithoutSession.getExecutionDto().failedQueries.isEmpty());
     }
 
     @Test
