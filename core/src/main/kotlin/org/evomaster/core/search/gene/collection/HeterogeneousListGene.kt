@@ -78,7 +78,7 @@ open class HeterogeneousListGene(
             name,
             minSize,
             maxSize,
-            if (isFixed) null else elements.size
+            if (isFixed) null else this.elements.size
         )
     }
 
