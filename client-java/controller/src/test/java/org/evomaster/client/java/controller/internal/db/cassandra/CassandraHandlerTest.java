@@ -396,12 +396,13 @@ public class CassandraHandlerTest {
     }
 
     @Test
-    public void testNoCqlSessionSet_throwsIllegalStateException() {
+    public void testNoCqlSessionSet_heuristicsAreSkipped() {
         CassandraHandler handlerWithoutSession = new CassandraHandler();
 
         handlerWithoutSession.handle(command("SELECT * FROM " + KEYSPACE + "." + TABLE + " WHERE id = 1"));
 
-        assertThrows(IllegalStateException.class, handlerWithoutSession::getEvaluatedCqlCommands);
+        assertTrue(handlerWithoutSession.getEvaluatedCqlCommands().isEmpty());
+        assertTrue(handlerWithoutSession.getExecutionDto().failedQueries.isEmpty());
     }
 
     @Test

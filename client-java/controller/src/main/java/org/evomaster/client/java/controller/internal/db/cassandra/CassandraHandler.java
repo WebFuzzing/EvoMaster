@@ -217,9 +217,11 @@ public class CassandraHandler {
 
         String cql = info.getCqlCommand();
 
+        CqlTableReference tableReference = resolveTableReference(cql);
+
         List<CassandraRow> rows;
         try {
-            rows = fetchAllRows(resolveTableReference(cql));
+            rows = fetchAllRows(tableReference);
         } catch (Exception e) {
             SimpleLogger.uniqueWarn("Failed to fetch rows for computing CQL distance: " + cql);
 
