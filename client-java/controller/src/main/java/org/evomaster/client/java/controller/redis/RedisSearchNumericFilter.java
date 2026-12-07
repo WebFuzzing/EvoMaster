@@ -15,9 +15,7 @@ public class RedisSearchNumericFilter implements RedisSearchFilter {
         if (fieldName == null) {
             throw new IllegalArgumentException("fieldName must not be null");
         }
-        if (min > max) {
-            throw new IllegalArgumentException("min (" + min + ") must not be greater than max (" + max + ")");
-        }
+        // min > max is valid RediSearch syntax, it just matches nothing
         this.fieldName = fieldName;
         this.min = min;
         this.max = max;
