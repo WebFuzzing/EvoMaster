@@ -30,8 +30,6 @@ class MultipartFilesEMTest : SpringTestBase() {
         ) { args: MutableList<String> ->
 
             setOption(args, "enableMultipartFormDataSupport", "true")
-            //minimal files are offered as examples, as often as random strings
-            setOption(args, "probRestExamples", "0.5")
 
             val solution = initAndRun(args)
 
