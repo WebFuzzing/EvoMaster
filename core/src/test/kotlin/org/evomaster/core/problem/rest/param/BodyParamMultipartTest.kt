@@ -219,6 +219,7 @@ class BodyParamMultipartTest {
         assertEquals(".json", HttpWsUtil.extensionForContentType("application/json"))
         assertEquals(".xml", HttpWsUtil.extensionForContentType("application/xml"))
         assertEquals(".txt", HttpWsUtil.extensionForContentType("text/plain"))
+        assertEquals(".html", HttpWsUtil.extensionForContentType("text/html"))
         assertEquals(".bin", HttpWsUtil.extensionForContentType("application/octet-stream"))
         assertEquals(".bin", HttpWsUtil.extensionForContentType("something/unknown"))
     }

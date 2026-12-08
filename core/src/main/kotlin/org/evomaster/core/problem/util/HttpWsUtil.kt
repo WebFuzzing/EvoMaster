@@ -22,6 +22,7 @@ object HttpWsUtil {
     const val CONTENT_TYPE_OCTET_STREAM = "application/octet-stream"
     const val CONTENT_TYPE_PDF = "application/pdf"
     const val CONTENT_TYPE_TEXT_PLAIN = "text/plain"
+    const val CONTENT_TYPE_HTML = "text/html"
     const val CONTENT_TYPE_CSV = "text/csv"
     const val CONTENT_TYPE_PNG = "image/png"
     const val CONTENT_TYPE_JPEG = "image/jpeg"
@@ -53,6 +54,7 @@ object HttpWsUtil {
     private const val EXTENSION_JSON = ".json"
     private const val EXTENSION_XML = ".xml"
     private const val EXTENSION_TXT = ".txt"
+    private const val EXTENSION_HTML = ".html"
     private const val EXTENSION_BIN = ".bin"
 
     //many endpoints check the file extension before reading the content
@@ -73,6 +75,7 @@ object HttpWsUtil {
         contentType.contains(CONTENT_TYPE_JSON_TOKEN, true) -> EXTENSION_JSON
         contentType.contains(CONTENT_TYPE_XML_TOKEN, true) -> EXTENSION_XML
         contentType.contains(CONTENT_TYPE_TEXT_PLAIN, true) -> EXTENSION_TXT
+        contentType.contains(CONTENT_TYPE_HTML, true) -> EXTENSION_HTML
         else -> EXTENSION_BIN
     }
 

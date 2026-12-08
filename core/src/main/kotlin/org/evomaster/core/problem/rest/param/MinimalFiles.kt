@@ -11,6 +11,9 @@ import javax.imageio.ImageIO
 /**
  * Smallest valid file of each content type, to pass the checks APIs do on uploads (eg magic bytes, or decoding).
  * Each file is a Latin-1 String, ie one char per byte, as the multipart body is sent as ISO-8859-1.
+ * Plain text and CSV are left to the search, as any string is valid.
+ * TODO real Office files: docx, xlsx and pptx get the minimal ZIP (only extension and magic bytes checks pass),
+ *  and legacy doc, xls and ppt get nothing
  */
 object MinimalFiles {
 
@@ -20,6 +23,10 @@ object MinimalFiles {
     const val GIF = "image/gif"
     const val WEBP = "image/webp"
     const val ZIP = "application/zip"
+    const val JSON = "application/json"
+    const val XML = "application/xml"
+    const val SVG = "image/svg+xml"
+    const val HTML = "text/html"
     private const val OCTET_STREAM = "application/octet-stream"
 
     /**
@@ -34,7 +41,11 @@ object MinimalFiles {
             //1x1 lossless WebP
             WEBP to fromBytes(Base64.getDecoder().decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")),
             //empty archive, ie only the end of central directory record
-            ZIP to fromHex("504b0506" + "00".repeat(18))
+            ZIP to fromHex("504b0506" + "00".repeat(18)),
+            JSON to "{}",
+            XML to "<a/>",
+            SVG to "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+            HTML to "<!DOCTYPE html><html></html>"
         ).toMap()
     }
 
@@ -74,6 +85,7 @@ object MinimalFiles {
         val t = contentType.substringBefore(";").trim().lowercase()
         return when {
             t == "image/jpg" || t == "image/pjpeg" -> JPEG
+            t == "text/xml" -> XML
             //Office files are zip archives
             t.contains("zip") || isOfficeType(t) -> ZIP
             else -> t

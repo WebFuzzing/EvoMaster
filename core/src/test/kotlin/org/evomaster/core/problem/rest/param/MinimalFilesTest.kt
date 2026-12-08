@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import com.fasterxml.jackson.databind.ObjectMapper
 import javax.imageio.ImageIO
 
 class MinimalFilesTest {
@@ -54,6 +56,17 @@ class MinimalFilesTest {
     }
 
     @Test
+    fun testTextFilesCanBeParsed() {
+        ObjectMapper().readTree(MinimalFiles.files[MinimalFiles.JSON])
+        parseXml(MinimalFiles.files[MinimalFiles.XML]!!)
+        assertEquals("svg", parseXml(MinimalFiles.files[MinimalFiles.SVG]!!).documentElement.tagName)
+        assertTrue(MinimalFiles.files[MinimalFiles.HTML]!!.startsWith("<!DOCTYPE html>"))
+    }
+
+    private fun parseXml(s: String) =
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(s.toByteArray()))
+
+    @Test
     fun testFilesForDeclaredContentTypes() {
         val f = MinimalFiles.files
         assertEquals(listOf(f[MinimalFiles.JPEG]), MinimalFiles.forContentTypes(listOf("image/jpeg")))
@@ -62,6 +75,7 @@ class MinimalFilesTest {
             MinimalFiles.forContentTypes(listOf("image/png", "image/gif; charset=x")))
         assertEquals(listOf(f[MinimalFiles.ZIP]),
             MinimalFiles.forContentTypes(listOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
+        assertEquals(listOf(f[MinimalFiles.XML]), MinimalFiles.forContentTypes(listOf("text/xml")))
         //text files are left to the search (and taint analysis)
         assertTrue(MinimalFiles.forContentTypes(listOf("text/csv")).isEmpty())
         //nothing declared, or any type, so all
