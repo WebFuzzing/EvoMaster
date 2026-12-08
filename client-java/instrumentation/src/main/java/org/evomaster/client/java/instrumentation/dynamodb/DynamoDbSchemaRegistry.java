@@ -1,9 +1,9 @@
 package org.evomaster.client.java.instrumentation.dynamodb;
 
 import org.evomaster.client.java.instrumentation.shared.DynamoDbAttributeFormat;
+import org.evomaster.client.java.utils.ReflectionUtils;
 import org.evomaster.client.java.utils.SimpleLogger;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -77,7 +77,7 @@ public final class DynamoDbSchemaRegistry {
     /**
      * Inspects an enhanced client {@code TableSchema} via reflection and records inferred
      * attribute formats for the given table. Replaces any previously registered formats for
-     * {@code table}; custom or unsupported converters keep scalar fallback.
+     * {@code table} when inspection succeeds; custom or unsupported converters keep scalar fallback.
      *
      * @param table DynamoDB table name, ignored when {@code null}
      * @param schema AWS SDK Enhanced {@code TableSchema} instance, or {@code null} to clear metadata
@@ -87,32 +87,52 @@ public final class DynamoDbSchemaRegistry {
             SimpleLogger.uniqueWarn("Ignoring DynamoDB schema registration with null table name");
             return;
         }
+        if (schema == null) {
+            // A null schema is unexpected in normal AWS SDK usage, but callers (or tests) may pass
+            // null to explicitly clear previously recorded metadata for a table.
+            SimpleLogger.uniqueWarn("Clearing DynamoDB schema formats for table '" + table + "' due to null schema");
+            formats.put(table, Collections.emptyMap());
+            return;
+        }
+
         Map<String, DynamoDbAttributeFormat> found = new LinkedHashMap<>();
-        if (schema != null) {
-            try {
-                Object names = DynamoDbReflectionHelper.invokeNoArg(schema, METHOD_ATTRIBUTE_NAMES);
-                if (names instanceof Collection<?>) {
-                    Method converterMethod = schema.getClass().getMethod(METHOD_CONVERTER_FOR_ATTRIBUTE, Object.class);
-                    if (!Modifier.isPublic(converterMethod.getDeclaringClass().getModifiers())) {
-                        converterMethod.setAccessible(true);
-                    }
-                    for (Object name : (Collection<?>) names) {
-                        if (name == null) {
-                            continue;
-                        }
-                        Object converter = converterMethod.invoke(schema, name);
-                        if (converter != null) {
-                            DynamoDbAttributeFormat format = resolveConverterFormat(converter);
-                            if (format != null) {
-                                found.put(String.valueOf(name), format);
-                            }
-                        }
-                    }
-                }
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                Throwable cause = e instanceof InvocationTargetException && e.getCause() != null ? e.getCause() : e;
-                SimpleLogger.uniqueWarn(String.format(WARN_INSPECT_SCHEMA_MESSAGE, table, cause));
+        boolean hadAttributeFailure = false;
+        try {
+            Object names = DynamoDbReflectionHelper.invokeNoArg(schema, METHOD_ATTRIBUTE_NAMES);
+            if (!(names instanceof Collection<?>)) {
+                formats.put(table, Collections.emptyMap());
+                return;
             }
+            Method converterMethod = schema.getClass().getMethod(METHOD_CONVERTER_FOR_ATTRIBUTE, Object.class);
+            if (!Modifier.isPublic(converterMethod.getDeclaringClass().getModifiers())) {
+                converterMethod.setAccessible(true);
+            }
+            for (Object name : (Collection<?>) names) {
+                if (name == null) {
+                    continue;
+                }
+                try {
+                    Object converter = converterMethod.invoke(schema, name);
+                    if (converter != null) {
+                        DynamoDbAttributeFormat format = resolveConverterFormat(converter);
+                        if (format != null) {
+                            found.put(String.valueOf(name), format);
+                        }
+                    }
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    hadAttributeFailure = true;
+                    Throwable cause = e instanceof InvocationTargetException && e.getCause() != null ? e.getCause() : e;
+                    SimpleLogger.uniqueWarn(String.format(WARN_INSPECT_SCHEMA_MESSAGE, table, cause));
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Throwable cause = e instanceof InvocationTargetException && e.getCause() != null ? e.getCause() : e;
+            SimpleLogger.uniqueWarn(String.format(WARN_INSPECT_SCHEMA_MESSAGE, table, cause));
+            // Preserve any previously recorded formats when table-level inspection fails.
+            return;
+        }
+        if (hadAttributeFailure && found.isEmpty() && formats.containsKey(table)) {
+            return;
         }
         formats.put(table, Collections.unmodifiableMap(found));
     }
@@ -124,9 +144,8 @@ public final class DynamoDbSchemaRegistry {
      *
      * @param rawConverter attribute converter instance returned by {@code converterForAttribute}
      * @return inferred attribute format, or {@code null} to keep ordinary scalar handling
-     * @throws ReflectiveOperationException if reflective inspection fails
      */
-    private static DynamoDbAttributeFormat resolveConverterFormat(Object rawConverter) throws ReflectiveOperationException {
+    private static DynamoDbAttributeFormat resolveConverterFormat(Object rawConverter) {
         Object effective = unwrapOptionalConverter(rawConverter);
         DynamoDbAttributeFormat format = CONVERTER_FORMATS.get(effective.getClass().getName());
         if (format != null) {
@@ -166,36 +185,13 @@ public final class DynamoDbSchemaRegistry {
             if (!OPTIONAL_CONVERTER.equals(current.getClass().getName())) {
                 break;
             }
-            Object delegate = readDeclaredField(current, FIELD_DELEGATE);
+            Object delegate = ReflectionUtils.getFieldValueOrNull(current, FIELD_DELEGATE);
             if (delegate == null) {
                 break;
             }
             current = delegate;
         }
         return current;
-    }
-
-    /**
-     * Reads a declared field from {@code target} or one of its superclasses via reflection.
-     *
-     * @param target object whose field is read
-     * @param fieldName declared field name
-     * @return field value, or {@code null} if the field cannot be found or accessed
-     */
-    private static Object readDeclaredField(Object target, String fieldName) {
-        Class<?> currentClass = target.getClass();
-        while (currentClass != null) {
-            try {
-                Field field = currentClass.getDeclaredField(fieldName);
-                field.setAccessible(true);
-                return field.get(target);
-            } catch (NoSuchFieldException ignored) {
-                currentClass = currentClass.getSuperclass();
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 
     /**
@@ -223,7 +219,7 @@ public final class DynamoDbSchemaRegistry {
         Class<?> cls = (Class<?>) rawClass;
         String name = cls.getName();
         if (cls == Instant.class || cls == OffsetDateTime.class || cls == ZonedDateTime.class
-                || cls == Date.class || SQL_TIMESTAMP_CLASS.equals(name)) {
+                || cls == java.util.Date.class || SQL_TIMESTAMP_CLASS.equals(name)) {
             return DynamoDbAttributeFormat.DATE_TIME;
         }
         if (cls == LocalDateTime.class) {

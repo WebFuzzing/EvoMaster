@@ -130,6 +130,40 @@ public class DynamoDbEnhancedSchemaTest {
         assertTrue(captured.toString().contains("UnsupportedOperationException"));
     }
 
+    /** One failing attribute converter does not abort inspection of remaining attributes, and failing re-registration preserves metadata. */
+    @Test
+    public void partialAttributeFailureContinuesAndFailedInspectionPreservesExistingFormats() {
+        String table = "PartialFailureTable";
+        try {
+            Object partialSchema = new Object() {
+                public List<String> attributeNames() {
+                    return Arrays.asList("brokenAttr", "validInstant");
+                }
+                public Object converterForAttribute(Object name) {
+                    if ("brokenAttr".equals(name)) {
+                        throw new UnsupportedOperationException("broken converter");
+                    }
+                    return InstantAsStringAttributeConverter.create();
+                }
+            };
+            DynamoDbSchemaRegistry.register(table, partialSchema);
+            assertEquals(Collections.singletonMap("validInstant", DynamoDbAttributeFormat.DATE_TIME),
+                    DynamoDbSchemaRegistry.getFormats(table));
+
+            TableSchema<?> failingSchema = TableSchema.documentSchemaBuilder()
+                    .addIndexPartitionKey(TableMetadata.primaryIndexName(), "id", AttributeValueType.S)
+                    .build();
+            DynamoDbSchemaRegistry.register(table, failingSchema);
+            assertEquals(Collections.singletonMap("validInstant", DynamoDbAttributeFormat.DATE_TIME),
+                    DynamoDbSchemaRegistry.getFormats(table));
+
+            DynamoDbSchemaRegistry.register(table, null);
+            assertTrue(DynamoDbSchemaRegistry.getFormats(table).isEmpty());
+        } finally {
+            DynamoDbSchemaRegistry.register(table, null);
+        }
+    }
+
     /** An empty application key list produces a null KeysAndAttributes, not lost valid keys. */
     @Test
     public void emptyApplicationReadBatchSurvivesTransport() throws Exception {
