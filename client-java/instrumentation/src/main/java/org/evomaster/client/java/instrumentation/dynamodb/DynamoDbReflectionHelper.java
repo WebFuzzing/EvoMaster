@@ -55,7 +55,9 @@ public final class DynamoDbReflectionHelper {
             }
             return method.invoke(target);
         } catch (NoSuchMethodException e) {
-            SimpleLogger.debug(String.format(DEBUG_NO_SUCH_METHOD_MESSAGE, methodName, target.getClass().getName()));
+            if (SimpleLogger.isDebug()) {
+                SimpleLogger.debug(String.format(DEBUG_NO_SUCH_METHOD_MESSAGE, methodName, target.getClass().getName()));
+            }
             return null;
         } catch (IllegalAccessException | InvocationTargetException e) {
             Throwable cause = e instanceof InvocationTargetException && e.getCause() != null ? e.getCause() : e;

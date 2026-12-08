@@ -265,13 +265,17 @@ public class DynamoDbHandler {
     private boolean shouldEvaluateTableRequest(DynamoDbCommand command, String tableName,
                                                ParsedDynamoDbRequest parsed) {
         if (parsed == null || (parsed.getKeyCondition() == null && parsed.getFilterExpression() == null)) {
-            SimpleLogger.debug("Skipping DynamoDB evaluation for table '" + tableName
-                    + "': command has no key condition or filter/condition expression");
+            if (SimpleLogger.isDebug()) {
+                SimpleLogger.debug("Skipping DynamoDB evaluation for table '" + tableName
+                        + "': command has no key condition or filter/condition expression");
+            }
             return false;
         }
         if (!command.isSuccessfullyExecuted() && parsed.getFilterExpression() == null) {
-            SimpleLogger.debug("Skipping failed DynamoDB command evaluation for table '" + tableName
-                    + "': no filter or condition expression present");
+            if (SimpleLogger.isDebug()) {
+                SimpleLogger.debug("Skipping failed DynamoDB command evaluation for table '" + tableName
+                        + "': no filter or condition expression present");
+            }
             return false;
         }
         return true;
@@ -294,8 +298,10 @@ public class DynamoDbHandler {
 
         Map<String, DynamoDbAttributeValueDto> attributes = extractFlatInsertionAttributes(parsed);
         if (attributes == null) {
-            SimpleLogger.debug("Skipping DynamoDB failed-query extraction for table '" + tableName
-                    + "': predicates cannot be flattened to scalar insertion attributes");
+            if (SimpleLogger.isDebug()) {
+                SimpleLogger.debug("Skipping DynamoDB failed-query extraction for table '" + tableName
+                        + "': predicates cannot be flattened to scalar insertion attributes");
+            }
             return;
         }
 
@@ -305,8 +311,10 @@ public class DynamoDbHandler {
             return;
         }
         if (!matchesPrimaryKeyTypes(attributes, primaryKey)) {
-            SimpleLogger.debug("Skipping DynamoDB failed-query extraction for table '" + tableName
-                    + "': inferred attribute types do not match table primary key");
+            if (SimpleLogger.isDebug()) {
+                SimpleLogger.debug("Skipping DynamoDB failed-query extraction for table '" + tableName
+                        + "': inferred attribute types do not match table primary key");
+            }
             return;
         }
 
