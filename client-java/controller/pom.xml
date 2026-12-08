@@ -12,6 +12,10 @@
     <packaging>jar</packaging>
     <name>${project.groupId}:${project.artifactId}</name>
 
+    <properties>
+        <antlr.version>4.13.2</antlr.version>
+    </properties>
+
     <dependencies>
         <!--
             It is paramount that this compiled jar has no third-party libraries (apart from javax.*).
@@ -140,11 +144,12 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- Needed for DynamoDb parsing, fixing version to latest one compatible with Java 8, don't upgrade to 4.10 -->
+        <!-- Needed for DynamoDb/CQL/Cypher parsing. Must match antlr.version above.
+             4.10+ is required by the caseInsensitive lexer option used in CqlLexer.g4. -->
         <dependency>
             <groupId>org.antlr</groupId>
             <artifactId>antlr4-runtime</artifactId>
-            <version>4.9.3</version>
+            <version>4.13.2</version>
         </dependency>
 
         <dependency>
