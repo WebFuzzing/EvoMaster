@@ -34,7 +34,8 @@ class MultipartEMTest : SpringTestBase() {
         runTestHandlingFlakyAndCompilation(
             "MultipartEM",
             "org.foo.MultipartEM",
-            200
+            //several endpoints, plus calls with content types other than multipart (415)
+            1000
         ) { args: MutableList<String> ->
 
             setOption(args, "enableMultipartFormDataSupport", "true")
@@ -48,6 +49,9 @@ class MultipartEMTest : SpringTestBase() {
             assertHasAtLeastOne(solution, HttpVerb.POST, 422, "/api/multipart/form", "note shorter than title")
 
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/multipart/upload", null)
+            assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/multipart/image", null)
+            assertHasAtLeastOne(solution, HttpVerb.POST, 415, "/api/multipart/picture", null)
+
             //TODO 422 "no extension" and 415 "only pdf" on /upload, to be added in next iteration, when the filename is mutated (now always "file.pdf")
             //TODO 413 "too large" on /upload, to be added when the file content is mutated (now always the minimal PDF)
         }
