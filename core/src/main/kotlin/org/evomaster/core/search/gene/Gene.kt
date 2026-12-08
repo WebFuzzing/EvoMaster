@@ -378,6 +378,15 @@ abstract class Gene(
     }
 
     /**
+     * Hook invoked right before a selected child gene is mutated inside [standardMutation].
+     * Subclasses with cross-child invariants that require rollback on failed mutation checks
+     * can capture pre-mutation state here without introducing side effects into [mutationCheck].
+     */
+    protected open fun beforeChildMutation(child: Gene) {
+        //do nothing
+    }
+
+    /**
      * @return whether the gene is locally valid,
      *  based on any specialized rule for different types of genes, if there exist.
      *  "Locally" here means that the constraints are based only on the current gene and all its children,
@@ -655,7 +664,9 @@ abstract class Gene(
             Lazy.assert { selected.isNotEmpty() }
 
             selected.forEach {
+                beforeChildMutation(it.first)
                 var mutateCounter = 0
+                var valid: Boolean
                 do {
                     it.first.standardMutation(
                         randomness,
@@ -666,8 +677,9 @@ abstract class Gene(
                         it.second
                     )
                     mutateCounter += 1
-                } while (!mutationCheck() && mutateCounter <= 3)
-                if (!mutationCheck()) {
+                    valid = mutationCheck()
+                } while (!valid && mutateCounter <= 3)
+                if (!valid) {
                     LoggingUtil.uniqueWarn(
                         log,
                         "the mutated value for Gene ($name with type ${this::class.java.simpleName}) cannot satisfy its `mutationCheck` after 3 attempts"
@@ -890,6 +902,15 @@ abstract class Gene(
      *       or should rather split functionality in 2 distinct functions, one with type-check and one without?
      */
     abstract fun containsSameValueAs(other: Gene): Boolean
+
+    /**
+     * Safely checks whether [other] has the same runtime gene type (and optionally the same [name])
+     * before delegating to [containsSameValueAs], returning `false` on mismatches instead of throwing.
+     */
+    fun hasSameValueWithTypeCheck(other: Gene, checkName: Boolean = true): Boolean =
+        (!checkName || name == other.name) &&
+            this::class.java == other::class.java &&
+            containsSameValueAs(other)
 
 
     /**
@@ -1300,4 +1321,3 @@ abstract class Gene(
         }
     }
 }
-

@@ -12,6 +12,13 @@ import org.junit.jupiter.api.Test
 class FlakinessInferenceUtilTest {
 
     @Test
+    fun testDeriveDefault() {
+        val input = """{"123e4567-e89b-12d3-a456-426614174000":"2023-08-09","epoch":1691575872123,"hash":"d41d8cd98f00b204e9800998ecf8427e","random":"deadbeefdeadbeef","object":"com.foo.Bar@1a2b3c","pointer":"0x1a2b3c"}"""
+        val expected = """{"${FlakinessInferenceUtil.UUID_DEFAULT}":"${FlakinessInferenceUtil.TIME_DEFAULT}","epoch":${FlakinessInferenceUtil.TIME_DEFAULT},"hash":"${FlakinessInferenceUtil.HASH_DEFAULT}","random":"${FlakinessInferenceUtil.RAND_DEFAULT}","object":"${FlakinessInferenceUtil.OBJ_DEFAULT}","pointer":"${FlakinessInferenceUtil.RUNMSG_DEFAULT}"}"""
+        assertEquals(expected, FlakinessInferenceUtil.deriveDefault(input))
+    }
+
+    @Test
     fun testDeriveReplacesTimeTokens() {
         val input = """{"ts":"2023-08-09T10:11:12.123Z","ts2":"2023-08-09 10:11:12","date":"2023-08-09","epoch":1691575872123}"""
         val expected = """{"ts":"$TIME_MARKER","ts2":"$TIME_MARKER","date":"$TIME_MARKER","epoch":$TIME_MARKER}"""

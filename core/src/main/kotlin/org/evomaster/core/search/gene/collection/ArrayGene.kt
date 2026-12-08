@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory
 /**
  *  A representation of typical array, for a fixed type T, ie, no mixed types are allowed here.
  */
-class ArrayGene<T>(
+open class ArrayGene<T>(
         /**
          * The name of this gene
          */
@@ -62,9 +62,9 @@ class ArrayGene<T>(
          *
          */
         elements: MutableList<T> = mutableListOf(),
-        private var openingTag : String = "[",
-        private var closingTag : String = "]",
-        private var separatorTag : String = ", "
+        protected var openingTag : String = "[",
+        protected var closingTag : String = "]",
+        protected var separatorTag : String = ", "
 ) : CollectionGene, CompositeGene(name, elements)
         where T : Gene {
 
@@ -77,18 +77,7 @@ class ArrayGene<T>(
             maxSize = 0
             killAllChildren()
         }
-
-        if (minSize != null && maxSize != null && minSize!! > maxSize!!){
-            throw IllegalArgumentException(
-                "ArrayGene "+name+": minSize (${minSize}) is greater than maxSize ($maxSize)") }
-
-        if (maxSize != null && elements.size > maxSize!!) {
-            throw IllegalArgumentException(
-                "ArrayGene "+name+": More elements (${elements.size}) than allowed ($maxSize)")
-        }
-        if(initialized && elements.any { !it.initialized }){
-            throw IllegalArgumentException("Creating array marked as initialized but at least one child is not")
-        }
+        validateCollectionSizeBounds("ArrayGene", name, minSize, maxSize, elements.size)
     }
 
     companion object{
@@ -112,7 +101,37 @@ class ArrayGene<T>(
     }
 
     override fun checkForLocallyValidIgnoringChildren() : Boolean{
-        return elements.size >= (minSize ?: 0) && elements.size <= (maxSize ?: Int.MAX_VALUE)
+        return elements.size >= (minSize ?: 0)
+                && elements.size <= (maxSize ?: Int.MAX_VALUE)
+                && !(uniqueElements && hasDuplicateElements())
+    }
+
+    /**
+     * Verify that no duplicate elements were introduced when [uniqueElements] is enabled.
+     */
+    override fun mutationCheck(): Boolean {
+        return !(uniqueElements && hasDuplicateElements())
+    }
+
+    /**
+     * Remove duplicate elements when [uniqueElements] is enabled, keeping the first occurrence
+     * of each distinct element.
+     */
+    override fun repair() {
+        if (!uniqueElements || elements.size <= 1) return
+
+        val kept = mutableListOf<T>()
+        val duplicates = mutableListOf<T>()
+        for (element in elements) {
+            val isDuplicate = isElementApplicableToUniqueCheck(element.getLeafGene()) &&
+                kept.any { hasSameLeafValue(it, element) }
+            if (isDuplicate) {
+                duplicates.add(element)
+            } else {
+                kept.add(element)
+            }
+        }
+        duplicates.forEach { killChild(it) }
     }
 
     override fun copyContent(): Gene {
@@ -139,6 +158,7 @@ class ArrayGene<T>(
         if (other !is ArrayGene<*>) {
             throw IllegalArgumentException("Invalid gene type ${other.javaClass}")
         }
+        if (this::class != other::class) return false
         if (this.template::class.simpleName != other.template::class.simpleName) return false
 
         if(this.elements.size != other.elements.size) return false
@@ -264,7 +284,7 @@ class ArrayGene<T>(
 
     override fun unsafeCopyValueFrom(other: Gene): Boolean {
 
-        if(other is ArrayGene<*> && other.template::class.java.simpleName == template::class.java.simpleName){
+        if(other is ArrayGene<*> && this::class == other::class && other.template::class.java.simpleName == template::class.java.simpleName){
 
             killAllChildren()
             val elements = other.elements.mapNotNull { it.copy() as? T}.toMutableList()
@@ -340,7 +360,7 @@ class ArrayGene<T>(
     /**
      * remove an existing element [element] from [elements]
      */
-    fun removeExistingElement(element: T){
+    open fun removeExistingElement(element: T){
         //this is a reference heap check, not based on `equalsTo`
         if (elements.contains(element)){
             killChild(element)
@@ -349,7 +369,7 @@ class ArrayGene<T>(
         }
     }
 
-    private fun createRandomElement(randomness: Randomness) : T? {
+    protected open fun createRandomElement(randomness: Randomness) : T? {
         val gene = template.copy() as T
         if(this.initialized){
             gene.doInitialize(randomness)
@@ -372,14 +392,37 @@ class ArrayGene<T>(
     }
 
     /**
+     * @return whether the active leaf values of [first] and [second] have the same type and value
+     */
+    protected fun hasSameLeafValue(first: Gene, second: Gene): Boolean {
+        val firstLeaf = first.getLeafGene()
+        val secondLeaf = second.getLeafGene()
+        return firstLeaf.javaClass == secondLeaf.javaClass &&
+            firstLeaf.containsSameValueAs(secondLeaf)
+    }
+
+    /**
+     * @return whether any two elements applicable to uniqueness checking share the same leaf value
+     */
+    protected fun hasDuplicateElements(): Boolean {
+        if (elements.size <= 1) return false
+        for (i in 0 until elements.size - 1) {
+            if (!isElementApplicableToUniqueCheck(elements[i].getLeafGene())) continue
+            for (j in i + 1 until elements.size) {
+                if (hasSameLeafValue(elements[i], elements[j])) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
      * @return if the [gene] does exist in [elements]
      */
     fun doesExist(gene: T): Boolean{
-        if (!isElementApplicableToUniqueCheck(ParamUtil.getValueGene(gene))) return false
-        return elements.any {
-            it.getLeafGene().javaClass == gene.getLeafGene().javaClass &&
-            it.getLeafGene().containsSameValueAs(gene.getLeafGene())
-        }
+        if (!isElementApplicableToUniqueCheck(gene.getLeafGene())) return false
+        return elements.any { hasSameLeafValue(it, gene) }
     }
 
     /**

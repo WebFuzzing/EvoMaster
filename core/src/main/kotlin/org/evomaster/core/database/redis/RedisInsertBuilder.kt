@@ -86,7 +86,7 @@ object RedisInsertBuilder {
             }
             "KEYS" -> {
                 val pattern = cmd.pattern ?: return emptyList()
-                val keyGene = RegexHandler.createGeneForJVM(pattern)
+                val keyGene = RegexHandler.attemptToCreateGeneForJVM(pattern) ?: return emptyList()
                 listOf(RedisSetFromPatternAction(
                     keyGene = keyGene,
                     valueGene = StringGene("value")
@@ -194,6 +194,9 @@ object RedisInsertBuilder {
                 val field = filter.field ?: return null
                 val min = filter.min ?: return null
                 val max = filter.max ?: return null
+                // a reversed range, e.g. "@d:[801619200000 -553824000000]", is valid RediSearch
+                // syntax but matches nothing: no document can be built to satisfy it
+                if (min > max) return null
                 RedisQueryField(field, valueGene = DoubleGene(field, value = (min + max) / 2.0, min = min, max = max))
             }
             RedisSearchFieldType.TEXT -> {
@@ -203,7 +206,8 @@ object RedisInsertBuilder {
                 if (term.endsWith("*")) {
                     val word = term.removeSuffix("*")
                     val regex = "^" + escapeRegexLiteral(word) + ".*$"
-                    RedisQueryField(field, valueGene = RegexHandler.createGeneForJVM(regex))
+                    val valueGene = RegexHandler.attemptToCreateGeneForJVM(regex) ?: return null
+                    RedisQueryField(field, valueGene = valueGene)
                 } else {
                     RedisQueryField(field, constantValue = term)
                 }

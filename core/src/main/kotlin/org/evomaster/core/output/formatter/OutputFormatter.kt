@@ -3,6 +3,7 @@ package org.evomaster.core.output.formatter
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.evomaster.core.utils.JsonSupport
 import org.evomaster.core.utils.StringUtils
 import java.io.ByteArrayInputStream
 import java.io.StringWriter
@@ -42,28 +43,21 @@ abstract class OutputFormatter (val name: String) {
         }
 
         val JSON_FORMATTER = object : OutputFormatter("JSON_FORMATTER"){
-                /*
-                    GSON does not follow standard for JSON.
-                    Should not be used for validation.
-                    https://stackoverflow.com/questions/43233898/how-to-check-if-json-is-valid-in-java-using-gson
-                 */
-            val objectMapper  = ObjectMapper()
-                    //also Jackson by default is happy to accept garbage :(
-                    .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 
             override fun isValid(content: String): Boolean{
 
                 return try {
-                    objectMapper.readTree(content)
+                    JsonSupport.JACKSON.readTree(content)
                     true
                 } catch (e: JsonProcessingException) {
                     false
                 }
 
             }
+
             override fun getFormatted(content: String): String{
                 if(this.isValid(content)){
-                    return objectMapper.readTree(content)
+                    return JsonSupport.JACKSON.readTree(content)
                         .toPrettyString()
                         //on Windows, Jackson "might" use CRLF,
                         //which can be problematic
@@ -78,7 +72,7 @@ abstract class OutputFormatter (val name: String) {
                 numericAndBooleanOnly: Boolean
             ): Map<String, String>? {
                 return try {
-                    val node = objectMapper.readTree(content)
+                    val node = JsonSupport.JACKSON.readTree(content)
                     if (!node.isObject) return null
                     val out = mutableMapOf<String, String>()
                     val it = node.fields()
@@ -99,7 +93,7 @@ abstract class OutputFormatter (val name: String) {
 
             override fun readArrayLengths(content: String): Map<String, Int>? {
                 return try {
-                    val node = objectMapper.readTree(content)
+                    val node = JsonSupport.JACKSON.readTree(content)
                     if (!node.isObject) return null
                     val out = mutableMapOf<String, Int>()
                     val it = node.fields()
