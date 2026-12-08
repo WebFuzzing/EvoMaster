@@ -13,13 +13,17 @@ public final class ReflectionUtils {
     /**
      * Searches {@code clazz} and its superclasses for a declared field named {@code fieldName}.
      *
-     * @param clazz starting class to inspect
-     * @param fieldName declared field name
+     * @param clazz starting class to inspect (must not be {@code null})
+     * @param fieldName declared field name (must not be {@code null})
      * @return matching {@link Field}, or {@code null} if not found
+     * @throws IllegalArgumentException if {@code clazz} or {@code fieldName} is {@code null}
      */
     public static Field findDeclaredField(Class<?> clazz, String fieldName) {
-        if (clazz == null || fieldName == null) {
-            return null;
+        if (clazz == null) {
+            throw new IllegalArgumentException("clazz must not be null");
+        }
+        if (fieldName == null) {
+            throw new IllegalArgumentException("fieldName must not be null");
         }
         Class<?> current = clazz;
         while (current != null) {

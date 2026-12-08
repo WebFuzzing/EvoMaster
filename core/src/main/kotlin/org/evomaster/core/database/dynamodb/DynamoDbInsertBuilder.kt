@@ -8,10 +8,14 @@ import org.evomaster.client.java.instrumentation.shared.DynamoDbAttributeFormat
 import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.search.gene.ObjectGene
+import org.evomaster.core.search.gene.UUIDGene
 import org.evomaster.core.search.gene.collection.ArrayGene
 import org.evomaster.core.search.gene.collection.HeterogeneousListGene
 import org.evomaster.core.search.gene.collection.ProtectedUniqueArrayGene
+import org.evomaster.core.search.gene.datetime.DateGene
+import org.evomaster.core.search.gene.datetime.DateTimeGene
 import org.evomaster.core.search.gene.datetime.FormatForDatesAndTimes
+import org.evomaster.core.search.gene.datetime.TimeGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
 import org.evomaster.core.search.gene.placeholder.ImmutableDataHolderGene
 import org.evomaster.core.search.gene.string.StringGene
@@ -75,13 +79,13 @@ object DynamoDbInsertBuilder {
             val format = DynamoDbAttributeFormat.fromValue(formats?.get(name))
             val gene = when (type) {
                 DynamoDbKeyScalarTypeDto.STRING -> when (format) {
-                    DynamoDbAttributeFormat.DATE_TIME -> GeneBuilderUtils.buildDateTimeGene(name, FormatForDatesAndTimes.RFC3339)
-                    DynamoDbAttributeFormat.LOCAL_DATE_TIME -> GeneBuilderUtils.buildDateTimeGene(name, FormatForDatesAndTimes.ISO_LOCAL)
-                    DynamoDbAttributeFormat.DATE -> GeneBuilderUtils.buildDateGene(name)
-                    DynamoDbAttributeFormat.LOCAL_TIME -> GeneBuilderUtils.buildTimeGene(name)
-                    DynamoDbAttributeFormat.UUID -> GeneBuilderUtils.buildUuidGene(name)
+                    DynamoDbAttributeFormat.DATE_TIME -> DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.RFC3339)
+                    DynamoDbAttributeFormat.LOCAL_DATE_TIME -> DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.ISO_LOCAL)
+                    DynamoDbAttributeFormat.DATE -> DateGene(name, onlyValidDates = true)
+                    DynamoDbAttributeFormat.LOCAL_TIME -> TimeGene(name, onlyValidTimes = true)
+                    DynamoDbAttributeFormat.UUID -> UUIDGene(name)
                     else -> if (GeneBuilderUtils.isInstant(query.primaryKeyValueExamples?.get(name))) {
-                        GeneBuilderUtils.buildDateTimeGene(name, FormatForDatesAndTimes.RFC3339)
+                        DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.RFC3339)
                     } else {
                         StringGene(name, minLength = 1)
                     }

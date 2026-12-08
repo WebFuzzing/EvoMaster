@@ -15,6 +15,15 @@ public class ReflectionUtilsTest {
     }
 
     @Test
+    public void testFindDeclaredFieldFindsInheritedAndValidatesNullArgs() {
+        assertNotNull(ReflectionUtils.findDeclaredField(Derived.class, "derivedCount"));
+        assertNotNull(ReflectionUtils.findDeclaredField(Derived.class, "baseSecret"));
+        assertNull(ReflectionUtils.findDeclaredField(Derived.class, "doesNotExist"));
+        assertThrows(IllegalArgumentException.class, () -> ReflectionUtils.findDeclaredField(null, "derivedCount"));
+        assertThrows(IllegalArgumentException.class, () -> ReflectionUtils.findDeclaredField(Derived.class, null));
+    }
+
+    @Test
     public void testGetFieldValueReadsDirectAndInheritedFields() {
         Derived instance = new Derived();
         assertEquals(42, ReflectionUtils.getFieldValue(instance, "derivedCount"));
@@ -26,7 +35,7 @@ public class ReflectionUtilsTest {
         Derived instance = new Derived();
         RuntimeException ex = assertThrows(RuntimeException.class,
                 () -> ReflectionUtils.getFieldValue(instance, "doesNotExist"));
-        assertTrue(ex.getCause() instanceof NoSuchFieldException);
+        assertInstanceOf(NoSuchFieldException.class, ex.getCause());
         assertThrows(IllegalArgumentException.class, () -> ReflectionUtils.getFieldValue(null, "derivedCount"));
         assertThrows(IllegalArgumentException.class, () -> ReflectionUtils.getFieldValue(instance, null));
     }
