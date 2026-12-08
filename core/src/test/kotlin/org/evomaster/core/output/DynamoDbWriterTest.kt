@@ -4,9 +4,7 @@ import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDb
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbInsertionDto
 import org.evomaster.core.database.dynamodb.DynamoDbAction
 import org.evomaster.core.database.dynamodb.DynamoDbActionResult
-import org.evomaster.core.database.dynamodb.DynamoDbAttributeGene
 import org.evomaster.core.database.dynamodb.DynamoDbInsertBuilder
-import org.evomaster.core.database.dynamodb.DynamoDbValueType
 import org.evomaster.core.output.compiler.CompilerForTestGenerated
 import org.evomaster.core.search.action.EvaluatedDynamoDbAction
 import org.evomaster.core.search.gene.BooleanGene
@@ -28,13 +26,7 @@ class DynamoDbWriterTest {
     private fun evaluatedWorldCupPlayer(): EvaluatedDynamoDbAction {
         val action = DynamoDbAction(
             "WorldCupPlayers",
-            listOf(
-                DynamoDbAttributeGene(
-                    "country",
-                    DynamoDbValueType.STRING,
-                    StringGene("country", "Argentina")
-                )
-            )
+            listOf(StringGene("country", "Argentina"))
         )
         action.setLocalId("world-cup-player-insertion")
         val result = DynamoDbActionResult(action.getLocalId()).also {
@@ -120,16 +112,8 @@ class DynamoDbWriterTest {
         val action = DynamoDbAction(
             "WorldCupPlayers",
             listOf(
-                DynamoDbAttributeGene(
-                    "squad",
-                    DynamoDbValueType.fromDto(document.type),
-                    DynamoDbInsertBuilder.buildDocumentGene("squad", document)
-                ),
-                DynamoDbAttributeGene(
-                    "roles",
-                    DynamoDbValueType.fromDto(roles.type),
-                    DynamoDbInsertBuilder.buildDocumentGene("roles", roles)
-                )
+                DynamoDbInsertBuilder.buildDocumentGene("squad", document),
+                DynamoDbInsertBuilder.buildDocumentGene("roles", roles)
             )
         )
         action.setLocalId("world-cup-squad")
@@ -178,16 +162,16 @@ class DynamoDbWriterTest {
         val action = DynamoDbAction(
             "WorldCupPlayers",
             listOf(
-                DynamoDbAttributeGene("player", DynamoDbValueType.STRING, StringGene("player", playerName)),
-                DynamoDbAttributeGene("shirt", DynamoDbValueType.STRING, StringGene("shirt", "10")),
-                DynamoDbAttributeGene("activeText", DynamoDbValueType.STRING, StringGene("activeText", "true")),
-                DynamoDbAttributeGene("score", DynamoDbValueType.NUMBER, BigDecimalGene("score", BigDecimal("10.50"))),
-                DynamoDbAttributeGene("captain", DynamoDbValueType.BOOLEAN, BooleanGene("captain", true)),
-                DynamoDbAttributeGene("squad", DynamoDbValueType.fromDto(document.type), DynamoDbInsertBuilder.buildDocumentGene("squad", document)),
-                DynamoDbAttributeGene("positions", DynamoDbValueType.fromDto(positions.type), DynamoDbInsertBuilder.buildDocumentGene("positions", positions)),
-                DynamoDbAttributeGene("jerseyNumbers", DynamoDbValueType.fromDto(jerseyNumbers.type), DynamoDbInsertBuilder.buildDocumentGene("jerseyNumbers", jerseyNumbers)),
-                DynamoDbAttributeGene("coach", DynamoDbValueType.fromDto(coach.type), DynamoDbInsertBuilder.buildDocumentGene("coach", coach)),
-                DynamoDbAttributeGene("captainFromNull", DynamoDbValueType.NULL, captainFromNull)
+                StringGene("player", playerName),
+                StringGene("shirt", "10"),
+                StringGene("activeText", "true"),
+                BigDecimalGene("score", BigDecimal("10.50")),
+                BooleanGene("captain", true),
+                DynamoDbInsertBuilder.buildDocumentGene("squad", document),
+                DynamoDbInsertBuilder.buildDocumentGene("positions", positions),
+                DynamoDbInsertBuilder.buildDocumentGene("jerseyNumbers", jerseyNumbers),
+                DynamoDbInsertBuilder.buildDocumentGene("coach", coach),
+                captainFromNull
             )
         )
         action.setLocalId("world-cup-round-trip")

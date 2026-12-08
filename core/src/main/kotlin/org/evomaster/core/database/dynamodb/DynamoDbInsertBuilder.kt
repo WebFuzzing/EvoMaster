@@ -89,14 +89,14 @@ object DynamoDbInsertBuilder {
 
         val formats = query.attributeFormats
         val attributes = queryAttributes.map { attribute ->
-            toAttributeOrNull(attribute, formats) ?: return null
+            toGeneOrNull(attribute, formats) ?: return null
         }
 
         val seedKey = DynamoDbInsertionKeyBuilder.fromAttributes(tableName, queryAttributes)
         val missingKeys = (query.missingPrimaryKeyAttributes ?: emptyMap()).map { (name, type) ->
-            if (name.isNullOrBlank() || attributes.any { it.attributeName == name }) return null
+            if (name.isNullOrBlank() || attributes.any { it.name == name }) return null
             val format = DynamoDbAttributeFormat.fromValue(formats?.get(name))
-            val gene = when (type) {
+            when (type) {
                 DynamoDbKeyScalarTypeDto.STRING -> when (format) {
                     DynamoDbAttributeFormat.DATE_TIME -> DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.RFC3339)
                     DynamoDbAttributeFormat.LOCAL_DATE_TIME -> DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.ISO_LOCAL)
@@ -112,47 +112,47 @@ object DynamoDbInsertBuilder {
                 DynamoDbKeyScalarTypeDto.NUMBER -> buildNumberGene(name, initialValue = null, format = format, defaultWholeNumber = true)
                 else -> return null
             }
-            DynamoDbAttributeGene(name, DynamoDbValueType.fromKeyScalarDto(type), gene)
         }
-        missingKeys.forEach { it.gene.randomize(randomness, false) }
+        missingKeys.forEach { it.randomize(randomness, false) }
 
         return SeededAction(DynamoDbAction(tableName, attributes + missingKeys), seedKey)
     }
 
-    /** Converts a supported scalar, set, or composite DynamoDB attribute into its evolvable representation. */
-    private fun toAttributeOrNull(
+    /** Converts a supported scalar, set, or composite DynamoDB attribute into its evolvable gene. */
+    private fun toGeneOrNull(
         attribute: DynamoDbAttributeValueDto,
         formats: Map<String, String>?
-    ): DynamoDbAttributeGene? {
+    ): Gene? {
         val attrName = attribute.attributeName
         if (attrName.isNullOrBlank()) return null
-        val dtoType = attribute.type ?: return null
-        val type = DynamoDbValueType.fromDto(dtoType)
-        if (type == DynamoDbValueType.MAP ||
-            type == DynamoDbValueType.LIST ||
-            type == DynamoDbValueType.STRING_SET ||
-            type == DynamoDbValueType.NUMBER_SET ||
-            type == DynamoDbValueType.NULL
-        ) {
-            val gene = try {
+        val type = attribute.type ?: return null
+        return when (type) {
+            DynamoDbValueTypeDto.MAP,
+            DynamoDbValueTypeDto.LIST,
+            DynamoDbValueTypeDto.STRING_SET,
+            DynamoDbValueTypeDto.NUMBER_SET,
+            DynamoDbValueTypeDto.NULL -> try {
                 buildDocumentGene(attrName, attribute)
             } catch (_: IllegalArgumentException) {
-                return null
+                null
             }
-            return DynamoDbAttributeGene(attrName, type, gene)
+            DynamoDbValueTypeDto.STRING -> {
+                val value = attribute.value ?: return null
+                val format = DynamoDbAttributeFormat.fromValue(formats?.get(attrName))
+                buildStringOrFormattedGene(attrName, value, format)
+            }
+            DynamoDbValueTypeDto.NUMBER -> {
+                val value = attribute.value ?: return null
+                val format = DynamoDbAttributeFormat.fromValue(formats?.get(attrName))
+                value.toBigDecimalOrNull()?.let {
+                    buildNumberGene(attrName, initialValue = it, format = format, defaultWholeNumber = false)
+                }
+            }
+            DynamoDbValueTypeDto.BOOLEAN -> {
+                val value = attribute.value ?: return null
+                BooleanGene(attrName, value.toBoolean())
+            }
         }
-        val value = attribute.value ?: return null
-        val format = DynamoDbAttributeFormat.fromValue(formats?.get(attrName))
-        val gene = when (type) {
-            DynamoDbValueType.STRING -> buildStringOrFormattedGene(attrName, value, format)
-            DynamoDbValueType.NUMBER -> value.toBigDecimalOrNull()?.let {
-                buildNumberGene(attrName, initialValue = it, format = format, defaultWholeNumber = false)
-            } ?: return null
-            DynamoDbValueType.BOOLEAN -> BooleanGene(attrName, value.toBoolean())
-            else -> return null
-        }
-
-        return DynamoDbAttributeGene(attrName, type, gene)
     }
 
     /**
