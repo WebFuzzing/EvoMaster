@@ -20,6 +20,7 @@ object MinimalFiles {
     const val GIF = "image/gif"
     const val WEBP = "image/webp"
     const val ZIP = "application/zip"
+    private const val OCTET_STREAM = "application/octet-stream"
 
     /**
      * Content type to file. PDF is ASCII only, the others need the multipart body to be sent as bytes.
@@ -38,10 +39,20 @@ object MinimalFiles {
     }
 
     /**
-     * Files matching the content types declared for a part (eg in its `encoding`), none if nothing is declared
+     * Files matching the content types declared for a part (eg in its `encoding`).
+     * Any type is accepted if nothing is declared, or for octet-stream and wildcards (eg image/{*}).
      */
-    fun forContentTypes(declared: List<String>): List<String> =
-        declared.mapNotNull { files[normalize(it)] }.distinct()
+    fun forContentTypes(declared: List<String>): List<String> {
+        if (declared.isEmpty()) return files.values.toList()
+        return declared.flatMap { d ->
+            val t = normalize(d)
+            when {
+                t == "*/*" || t == OCTET_STREAM -> files.values
+                t.endsWith("/*") -> files.filterKeys { it.startsWith(t.removeSuffix("*")) }.values
+                else -> listOfNotNull(files[t])
+            }
+        }.distinct()
+    }
 
     /**
      * Content type of [value] if it is one of the minimal files, null otherwise

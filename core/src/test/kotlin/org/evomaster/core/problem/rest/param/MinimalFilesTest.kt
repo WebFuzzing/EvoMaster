@@ -64,8 +64,11 @@ class MinimalFilesTest {
             MinimalFiles.forContentTypes(listOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
         //text files are left to the search (and taint analysis)
         assertTrue(MinimalFiles.forContentTypes(listOf("text/csv")).isEmpty())
-        //nothing declared, so none
-        assertTrue(MinimalFiles.forContentTypes(listOf()).isEmpty())
+        //nothing declared, or any type, so all
+        assertEquals(f.values.toList(), MinimalFiles.forContentTypes(listOf()))
+        assertEquals(f.values.toList(), MinimalFiles.forContentTypes(listOf("application/octet-stream")))
+        assertEquals(f.values.toList(), MinimalFiles.forContentTypes(listOf("*/*")))
+        assertEquals(f.filterKeys { it.startsWith("image/") }.values.toList(), MinimalFiles.forContentTypes(listOf("image/*")))
     }
 
     @Test

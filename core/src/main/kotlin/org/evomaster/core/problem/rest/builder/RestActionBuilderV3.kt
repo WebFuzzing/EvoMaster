@@ -928,8 +928,8 @@ object RestActionBuilderV3 {
     }
 
     /**
-     * A file part whose content type is declared in `encoding` always gets the minimal valid file of that type,
-     * which passes content checks (eg magic bytes), instead of a random string.
+     * A file part always gets a minimal valid file of its `encoding` content type (any type if none is declared),
+     * which passes content checks (eg magic bytes), instead of a random string. Text types (eg CSV) are left as strings.
      */
     private fun withMinimalFiles(gene: Gene, parts: Map<String, PartMeta>): Gene {
 

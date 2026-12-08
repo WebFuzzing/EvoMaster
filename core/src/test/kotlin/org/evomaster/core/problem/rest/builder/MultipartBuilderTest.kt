@@ -258,8 +258,9 @@ class MultipartBuilderTest {
     }
 
     @Test
-    fun testNoMinimalFilesWithoutDeclaredContentType() {
+    fun testAllMinimalFilesWithoutDeclaredContentType() {
         val obj = buildBody(flag = true, path = "/api/raw").primaryGene().getWrappedGene(ObjectGene::class.java)!!
-        assertTrue(obj.fixedFields.first { it.name == "file" }.getLeafGene() is StringGene)
+        //EnumGene sorts its values
+        assertEquals(MinimalFiles.files.values.toSet(), minimalFilesOf(obj.fixedFields.first { it.name == "file" }).toSet())
     }
 }

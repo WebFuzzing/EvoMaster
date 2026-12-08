@@ -48,11 +48,11 @@ class BBMultipartEMTest : SpringTestBase() {
                 "MP_TEXT_ONLY",
                 "MP_STORE_ONLY",
                 "MP_EXTENSION_ACCEPTED",
+                //no encoding on /validate: any minimal file, the images decode and the others (eg PDF) do not
                 "MP_CONTENT_INVALID",
-                //no encoding on /validate: the minimal PNG of /whitelist gets there by binding the parts named "file"
                 "MP_CONTENT_VALID",
                 "MP_ONLY"
-                //TODO MP_EXTENSION_REJECTED and MP_NO_EXTENSION, to be added in next iteration, when the filename is mutated (now always "file.png")
+                //TODO MP_EXTENSION_REJECTED and MP_NO_EXTENSION, to be added in next iteration, when the filename is mutated (now it always has the extension of the file sent)
             )
         ) { args: MutableList<String> ->
 
