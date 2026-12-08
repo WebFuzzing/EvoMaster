@@ -414,12 +414,31 @@ class DynamoDbInsertBuilderTest {
         value = [
             "2026-11-16T19:52:39.906338400Z, null, 2026-11-16T19:52:39.906Z",
             "2026-11-15T19:52:04.370890700Z, date-time, 2026-11-15T19:52:04.370Z",
-            "99999-01-01T00:00:00Z, date-time, 2020-01-01T00:00:00Z"
+            "2026-06-11T21:00:00+02:00, date-time, 2026-06-11T21:00:00+02:00"
         ]
     )
-    fun truncatesNanosecondsAndFallsBackOutOfRangeDateTime(input: String, format: String?, expectedRaw: String) {
+    fun truncatesNanosecondsAndPreservesOffsetDateTime(input: String, format: String?, expectedRaw: String) {
         val gene = buildPresentGene(DynamoDbValueTypeDto.STRING, input, format) as DateTimeGene
         assertEquals(expectedRaw, gene.getValueAsRawString())
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        value = [
+            "99999-01-01T00:00:00Z, date-time",
+            "2026-06-11T21:00:00+02:00[Europe/Paris], date-time",
+            "not-a-timestamp, date-time",
+            "2026-06-11T19:00:00.123, local-date-time",
+            "not-a-local-date-time, local-date-time",
+            "not-a-date, date",
+            "19:00:00.123, local-time",
+            "not-a-time, local-time",
+            "not-a-uuid, uuid"
+        ]
+    )
+    fun preservesExactSeedAsStringGeneWhenFormattedValueCannotBeRepresented(input: String, format: String) {
+        val gene = buildPresentGene(DynamoDbValueTypeDto.STRING, input, format) as StringGene
+        assertEquals(input, gene.value)
     }
 
     @Test

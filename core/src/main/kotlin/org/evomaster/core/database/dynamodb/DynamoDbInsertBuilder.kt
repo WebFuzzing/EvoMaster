@@ -8,76 +8,24 @@ import org.evomaster.client.java.instrumentation.shared.DynamoDbAttributeFormat
 import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.search.gene.ObjectGene
-import org.evomaster.core.search.gene.UUIDGene
 import org.evomaster.core.search.gene.collection.ArrayGene
-import org.evomaster.core.search.gene.collection.EnumGene
 import org.evomaster.core.search.gene.collection.HeterogeneousListGene
 import org.evomaster.core.search.gene.collection.ProtectedUniqueArrayGene
-import org.evomaster.core.search.gene.datetime.DateGene
-import org.evomaster.core.search.gene.datetime.DateTimeGene
 import org.evomaster.core.search.gene.datetime.FormatForDatesAndTimes
-import org.evomaster.core.search.gene.datetime.TimeGene
-import org.evomaster.core.search.gene.datetime.TimeOffsetGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
-import org.evomaster.core.search.gene.numeric.IntegerGene
-import org.evomaster.core.search.gene.numeric.LongGene
 import org.evomaster.core.search.gene.placeholder.ImmutableDataHolderGene
 import org.evomaster.core.search.gene.string.StringGene
+import org.evomaster.core.search.gene.utils.GeneBuilderUtils
 import org.evomaster.core.search.gene.wrapper.ChoiceGene
-import org.evomaster.core.search.gene.wrapper.OptionalGene
 import org.evomaster.core.search.service.Randomness
 import java.math.BigDecimal
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
-import java.time.format.DateTimeParseException
 import java.util.TreeSet
-import java.util.UUID
 
 /** Builds evolvable DynamoDB insertion actions from failed equality reads. */
 object DynamoDbInsertBuilder {
 
     /** Maximum number of significant digits supported by DynamoDB's Number (`N`) data type. */
     private const val DYNAMODB_MAX_NUMBER_PRECISION = 38
-
-    private const val DATE_GENE_NAME = "date"
-    private const val YEAR_GENE_NAME = "year"
-    private const val MONTH_GENE_NAME = "month"
-    private const val DAY_GENE_NAME = "day"
-    private const val TIME_GENE_NAME = "time"
-    private const val HOUR_GENE_NAME = "hour"
-    private const val MINUTE_GENE_NAME = "minute"
-    private const val SECOND_GENE_NAME = "second"
-    private const val MILLISECOND_GENE_NAME = "millisecond"
-    private const val OFFSET_GENE_NAME = "offset"
-    private const val OFFSET_TYPE_GENE_NAME = "type"
-    private const val UTC_OFFSET_Z = "Z"
-    private const val MOST_SIG_BITS_GENE_NAME = "mostSigBits"
-    private const val LEAST_SIG_BITS_GENE_NAME = "leastSigBits"
-
-    private const val MIN_MONTH = 1
-    private const val MAX_MONTH = 12
-    private const val MIN_DAY = 1
-    private const val MAX_DAY = 31
-    private const val MIN_HOUR = 0
-    private const val MAX_HOUR = 23
-    private const val MIN_MINUTE = 0
-    private const val MAX_MINUTE = 59
-    private const val MIN_SECOND = 0
-    private const val MAX_SECOND = 59
-    private const val MIN_MILLISECOND = 0
-    private const val MAX_MILLISECOND = 999
-    private const val NANOS_PER_MILLISECOND = 1_000_000
-
-    private val DEFAULT_UTC_DATE_TIME = OffsetDateTime.of(2020, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC)
-    private val DEFAULT_LOCAL_DATE_TIME = LocalDateTime.of(2020, 1, 1, 0, 0, 0)
-    private val DEFAULT_LOCAL_DATE = LocalDate.of(2020, 1, 1)
-    private val DEFAULT_LOCAL_TIME = LocalTime.of(0, 0, 0)
-    private val DEFAULT_UUID = UUID(0L, 0L)
 
     /**
      * Builds unique, supported DynamoDB insertion actions from failed equality reads.
@@ -127,13 +75,13 @@ object DynamoDbInsertBuilder {
             val format = DynamoDbAttributeFormat.fromValue(formats?.get(name))
             val gene = when (type) {
                 DynamoDbKeyScalarTypeDto.STRING -> when (format) {
-                    DynamoDbAttributeFormat.DATE_TIME -> buildRfc3339DateTimeGene(name)
-                    DynamoDbAttributeFormat.LOCAL_DATE_TIME -> buildIsoLocalDateTimeGene(name)
-                    DynamoDbAttributeFormat.DATE -> buildDateGene(name)
-                    DynamoDbAttributeFormat.LOCAL_TIME -> buildTimeGene(name)
-                    DynamoDbAttributeFormat.UUID -> buildUuidGene(name)
-                    else -> if (isInstant(query.primaryKeyValueExamples?.get(name))) {
-                        buildRfc3339DateTimeGene(name)
+                    DynamoDbAttributeFormat.DATE_TIME -> GeneBuilderUtils.buildDateTimeGene(name, FormatForDatesAndTimes.RFC3339)
+                    DynamoDbAttributeFormat.LOCAL_DATE_TIME -> GeneBuilderUtils.buildDateTimeGene(name, FormatForDatesAndTimes.ISO_LOCAL)
+                    DynamoDbAttributeFormat.DATE -> GeneBuilderUtils.buildDateGene(name)
+                    DynamoDbAttributeFormat.LOCAL_TIME -> GeneBuilderUtils.buildTimeGene(name)
+                    DynamoDbAttributeFormat.UUID -> GeneBuilderUtils.buildUuidGene(name)
+                    else -> if (GeneBuilderUtils.isInstant(query.primaryKeyValueExamples?.get(name))) {
+                        GeneBuilderUtils.buildDateTimeGene(name, FormatForDatesAndTimes.RFC3339)
                     } else {
                         StringGene(name, minLength = 1)
                     }
@@ -282,20 +230,21 @@ object DynamoDbInsertBuilder {
 
     /**
      * Builds a formatted gene or fallback [StringGene] for a DynamoDB string attribute.
+     * Unparseable or unrepresentable seed values retain [StringGene] so the seeded predicate value is preserved.
      */
     private fun buildStringOrFormattedGene(name: String, value: String, format: DynamoDbAttributeFormat?): Gene =
         when (format) {
-            DynamoDbAttributeFormat.DATE_TIME -> toDateTimeGeneOrNull(name, value, coerceIfDateTimeFormat = true)!!
-            DynamoDbAttributeFormat.LOCAL_DATE_TIME -> buildIsoLocalDateTimeGene(name, value)
-            DynamoDbAttributeFormat.DATE -> buildDateGene(name, value)
-            DynamoDbAttributeFormat.LOCAL_TIME -> buildTimeGene(name, value)
-            DynamoDbAttributeFormat.UUID -> buildUuidGene(name, value)
-            else -> if (isInstant(value)) {
-                toDateTimeGeneOrNull(name, value, coerceIfDateTimeFormat = false) ?: StringGene(name, value)
+            DynamoDbAttributeFormat.DATE_TIME -> GeneBuilderUtils.buildRfc3339DateTimeGeneOrNull(name, value)
+            DynamoDbAttributeFormat.LOCAL_DATE_TIME -> GeneBuilderUtils.buildIsoLocalDateTimeGeneOrNull(name, value)
+            DynamoDbAttributeFormat.DATE -> GeneBuilderUtils.buildDateGeneOrNull(name, value)
+            DynamoDbAttributeFormat.LOCAL_TIME -> GeneBuilderUtils.buildTimeGeneOrNull(name, value)
+            DynamoDbAttributeFormat.UUID -> GeneBuilderUtils.buildUuidGeneOrNull(name, value)
+            else -> if (GeneBuilderUtils.isInstant(value)) {
+                GeneBuilderUtils.buildRfc3339DateTimeGeneOrNull(name, value)
             } else {
-                StringGene(name, value)
+                null
             }
-        }
+        } ?: StringGene(name, value)
 
     private fun buildNumberGene(
         name: String,
@@ -344,133 +293,4 @@ object DynamoDbInsertBuilder {
         DynamoDbAttributeFormat.INTEGER -> null to null
         else -> null
     }
-
-    private fun toDateTimeGeneOrNull(name: String, value: String, coerceIfDateTimeFormat: Boolean = false): DateTimeGene? {
-        val instant = parseInstantOrNull(value)
-            ?: if (coerceIfDateTimeFormat) parseCoercedInstantOrNull(value) else null
-        if (instant == null) {
-            return if (coerceIfDateTimeFormat) buildRfc3339DateTimeGene(name) else null
-        }
-        val utc = instant.atOffset(ZoneOffset.UTC)
-        if (utc.year !in DateGene.MIN_YEAR..DateGene.MAX_YEAR) {
-            return if (coerceIfDateTimeFormat) buildRfc3339DateTimeGene(name) else null
-        }
-        return buildRfc3339DateTimeGene(name, utc)
-    }
-
-    private fun parseInstantOrNull(value: String): Instant? =
-        try { Instant.parse(value) } catch (_: DateTimeParseException) {
-            try { OffsetDateTime.parse(value).toInstant() } catch (_: DateTimeParseException) {
-                try { ZonedDateTime.parse(value).toInstant() } catch (_: DateTimeParseException) { null }
-            }
-        }
-
-    private fun parseCoercedInstantOrNull(value: String): Instant? =
-        try { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC) } catch (_: DateTimeParseException) {
-            try { LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant() } catch (_: DateTimeParseException) { null }
-        }
-
-    private fun buildRfc3339DateTimeGene(name: String, utc: OffsetDateTime = DEFAULT_UTC_DATE_TIME): DateTimeGene {
-        val millis = utc.nano / NANOS_PER_MILLISECOND
-        return DateTimeGene(
-            name,
-            onlyValid = true,
-            format = FormatForDatesAndTimes.RFC3339,
-            date = DateGene(
-                DATE_GENE_NAME,
-                year = IntegerGene(YEAR_GENE_NAME, utc.year, DateGene.MIN_YEAR, DateGene.MAX_YEAR),
-                month = IntegerGene(MONTH_GENE_NAME, utc.monthValue, MIN_MONTH, MAX_MONTH),
-                day = IntegerGene(DAY_GENE_NAME, utc.dayOfMonth, MIN_DAY, MAX_DAY),
-                onlyValidDates = true,
-                format = FormatForDatesAndTimes.RFC3339
-            ),
-            time = TimeGene(
-                TIME_GENE_NAME,
-                hour = IntegerGene(HOUR_GENE_NAME, utc.hour, MIN_HOUR, MAX_HOUR),
-                minute = IntegerGene(MINUTE_GENE_NAME, utc.minute, MIN_MINUTE, MAX_MINUTE),
-                second = IntegerGene(SECOND_GENE_NAME, utc.second, MIN_SECOND, MAX_SECOND),
-                format = FormatForDatesAndTimes.RFC3339,
-                onlyValidTimes = true,
-                millisecond = OptionalGene(
-                    MILLISECOND_GENE_NAME,
-                    IntegerGene(MILLISECOND_GENE_NAME, millis, MIN_MILLISECOND, MAX_MILLISECOND),
-                    isActive = millis > 0
-                ),
-                offset = TimeOffsetGene(
-                    OFFSET_GENE_NAME,
-                    ChoiceGene(OFFSET_TYPE_GENE_NAME, listOf(EnumGene(UTC_OFFSET_Z, listOf(UTC_OFFSET_Z), treatAsNotString = true)))
-                )
-            )
-        )
-    }
-
-    private fun buildIsoLocalDateTimeGene(name: String, value: String? = null): DateTimeGene {
-        val parsed = if (value == null) DEFAULT_LOCAL_DATE_TIME else try { LocalDateTime.parse(value) } catch (_: DateTimeParseException) {
-            try { Instant.parse(value).atOffset(ZoneOffset.UTC).toLocalDateTime() } catch (_: DateTimeParseException) {
-                try { OffsetDateTime.parse(value).atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime() } catch (_: DateTimeParseException) {
-                    try { LocalDate.parse(value).atStartOfDay() } catch (_: DateTimeParseException) { DEFAULT_LOCAL_DATE_TIME }
-                }
-            }
-        }
-        val localDateTime = if (parsed.year in DateGene.MIN_YEAR..DateGene.MAX_YEAR) parsed else DEFAULT_LOCAL_DATE_TIME
-        return DateTimeGene(
-            name,
-            onlyValid = true,
-            format = FormatForDatesAndTimes.ISO_LOCAL,
-            date = DateGene(
-                DATE_GENE_NAME,
-                year = IntegerGene(YEAR_GENE_NAME, localDateTime.year, DateGene.MIN_YEAR, DateGene.MAX_YEAR),
-                month = IntegerGene(MONTH_GENE_NAME, localDateTime.monthValue, MIN_MONTH, MAX_MONTH),
-                day = IntegerGene(DAY_GENE_NAME, localDateTime.dayOfMonth, MIN_DAY, MAX_DAY),
-                onlyValidDates = true,
-                format = FormatForDatesAndTimes.ISO_LOCAL
-            ),
-            time = TimeGene(
-                TIME_GENE_NAME,
-                hour = IntegerGene(HOUR_GENE_NAME, localDateTime.hour, MIN_HOUR, MAX_HOUR),
-                minute = IntegerGene(MINUTE_GENE_NAME, localDateTime.minute, MIN_MINUTE, MAX_MINUTE),
-                second = IntegerGene(SECOND_GENE_NAME, localDateTime.second, MIN_SECOND, MAX_SECOND),
-                format = FormatForDatesAndTimes.ISO_LOCAL,
-                onlyValidTimes = true
-            )
-        )
-    }
-
-    private fun buildDateGene(name: String, value: String? = null): DateGene {
-        val parsed = if (value == null) DEFAULT_LOCAL_DATE else try { LocalDate.parse(value) } catch (_: DateTimeParseException) { DEFAULT_LOCAL_DATE }
-        val localDate = if (parsed.year in DateGene.MIN_YEAR..DateGene.MAX_YEAR) parsed else DEFAULT_LOCAL_DATE
-        return DateGene(
-            name,
-            year = IntegerGene(YEAR_GENE_NAME, localDate.year, DateGene.MIN_YEAR, DateGene.MAX_YEAR),
-            month = IntegerGene(MONTH_GENE_NAME, localDate.monthValue, MIN_MONTH, MAX_MONTH),
-            day = IntegerGene(DAY_GENE_NAME, localDate.dayOfMonth, MIN_DAY, MAX_DAY),
-            onlyValidDates = true,
-            format = FormatForDatesAndTimes.ISO_LOCAL
-        )
-    }
-
-    private fun buildTimeGene(name: String, value: String? = null): TimeGene {
-        val localTime = if (value == null) DEFAULT_LOCAL_TIME else try { LocalTime.parse(value) } catch (_: DateTimeParseException) { DEFAULT_LOCAL_TIME }
-        return TimeGene(
-            name,
-            hour = IntegerGene(HOUR_GENE_NAME, localTime.hour, MIN_HOUR, MAX_HOUR),
-            minute = IntegerGene(MINUTE_GENE_NAME, localTime.minute, MIN_MINUTE, MAX_MINUTE),
-            second = IntegerGene(SECOND_GENE_NAME, localTime.second, MIN_SECOND, MAX_SECOND),
-            format = FormatForDatesAndTimes.ISO_LOCAL,
-            onlyValidTimes = true
-        )
-    }
-
-    private fun buildUuidGene(name: String, value: String? = null): UUIDGene {
-        val uuid = if (value == null) DEFAULT_UUID else try { UUID.fromString(value) } catch (_: IllegalArgumentException) { DEFAULT_UUID }
-        return UUIDGene(
-            name,
-            mostSigBits = LongGene(MOST_SIG_BITS_GENE_NAME, uuid.mostSignificantBits),
-            leastSigBits = LongGene(LEAST_SIG_BITS_GENE_NAME, uuid.leastSignificantBits)
-        )
-    }
-
-    private fun isInstant(value: String?): Boolean = try {
-        value != null && Instant.parse(value) != null
-    } catch (_: DateTimeParseException) { false }
 }
