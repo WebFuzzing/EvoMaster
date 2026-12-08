@@ -22,6 +22,7 @@ import org.evomaster.client.java.utils.SimpleLogger;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -326,7 +327,7 @@ public class DynamoDbHandler {
             return;
         }
 
-        populatePrimaryKeyFormats(command, inferred);
+        populateAttributeFormats(command, inferred);
         populatePrimaryKeyValueExamples(missingKeys.keySet(), items, inferred);
     }
 
@@ -377,7 +378,7 @@ public class DynamoDbHandler {
      * @param command intercepted DynamoDB command
      * @param inferred failed-query DTO to populate
      */
-    private void populatePrimaryKeyFormats(DynamoDbCommand command, DynamoDbFailedQuery inferred) {
+    private void populateAttributeFormats(DynamoDbCommand command, DynamoDbFailedQuery inferred) {
         if (command.getDdbRequest() == null) {
             return;
         }
@@ -386,7 +387,7 @@ public class DynamoDbHandler {
             return;
         }
         formats.forEach((attributeName, format) ->
-                inferred.primaryKeyFormats.put(attributeName, format != null ? format.getValue() : null));
+                inferred.attributeFormats.put(attributeName, format != null ? format.getValue() : null));
     }
 
     /**
@@ -402,9 +403,8 @@ public class DynamoDbHandler {
             items.stream()
                     .map(item -> item.get(key))
                     .filter(value -> value instanceof String)
-                    .map(String::valueOf)
-                    .sorted()
-                    .findFirst()
+                    .map(value -> (String) value)
+                    .min(Comparator.naturalOrder())
                     .ifPresent(value -> inferred.primaryKeyValueExamples.put(key, value));
         }
     }

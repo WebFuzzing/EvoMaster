@@ -31,11 +31,11 @@ public class DynamoDbFailedQuery {
     public Map<String, String> primaryKeyValueExamples = new LinkedHashMap<>();
 
     /**
-     * Semantic attribute formats reported by enhanced-client attribute converters.
+     * Semantic attribute formats reported by enhanced-client attribute converters for table attributes.
      * Key -> DynamoDB attribute name from the table's enhanced-client schema.
      * Value -> semantic format identifier (e.g. "date-time", "date", "uuid", "int32"), or {@code null} if unspecified.
      */
-    public Map<String, String> primaryKeyFormats = new LinkedHashMap<>();
+    public Map<String, String> attributeFormats = new LinkedHashMap<>();
 
     public DynamoDbFailedQuery() {
     }

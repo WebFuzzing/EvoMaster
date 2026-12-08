@@ -484,7 +484,7 @@ class DynamoDbInsertBuilderTest {
             listOf(DynamoDbAttributeValueDto("attr", type, value))
         ).apply {
             if (format != null) {
-                primaryKeyFormats = linkedMapOf("attr" to format)
+                attributeFormats = linkedMapOf("attr" to format)
             }
         }
         return DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single().attributes.single().gene
@@ -502,7 +502,7 @@ class DynamoDbInsertBuilderTest {
             linkedMapOf("key" to type)
         ).apply {
             if (format != null) {
-                primaryKeyFormats = linkedMapOf("key" to format)
+                attributeFormats = linkedMapOf("key" to format)
             }
             if (example != null) {
                 primaryKeyValueExamples = linkedMapOf("key" to example)

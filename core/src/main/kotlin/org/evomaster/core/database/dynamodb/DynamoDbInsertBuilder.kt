@@ -117,7 +117,7 @@ object DynamoDbInsertBuilder {
         val queryAttributes = query.attributes
         if (tableName.isNullOrBlank() || queryAttributes.isNullOrEmpty()) return null
 
-        val formats = query.primaryKeyFormats
+        val formats = query.attributeFormats
         val attributes = queryAttributes.map { attribute ->
             toAttributeOrNull(attribute, formats) ?: return null
         }

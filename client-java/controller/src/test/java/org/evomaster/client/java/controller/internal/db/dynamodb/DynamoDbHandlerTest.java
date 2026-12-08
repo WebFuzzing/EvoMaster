@@ -670,7 +670,7 @@ public class DynamoDbHandlerTest {
 
             DynamoDbFailedQuery fq = handler.getExecutionDto().failedQueries.get(0);
             assertEquals("2026-06-11T19:00:00Z", fq.primaryKeyValueExamples.get("playerName"));
-            assertEquals("date-time", fq.primaryKeyFormats.get("playerName"));
+            assertEquals("date-time", fq.attributeFormats.get("playerName"));
         } finally {
             DynamoDbSchemaRegistry.register(TABLE, new Object());
         }
