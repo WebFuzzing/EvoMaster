@@ -58,8 +58,7 @@ open class BBMultipartApplication {
     }
 
     /**
-     * 2. Store-only upload: looks only at the metadata of the part (filename, size), never at its content,
-     *    as EvoMaster does not generate valid file content yet.
+     * 2. Store-only upload: looks only at the metadata of the part (filename, size), never at its content.
      */
     @PostMapping("/store", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     open fun storeOnly(@RequestParam("file") file: MultipartFile): ResponseEntity<String> {

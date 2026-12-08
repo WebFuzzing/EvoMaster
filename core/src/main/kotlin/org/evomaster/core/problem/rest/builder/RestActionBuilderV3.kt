@@ -873,7 +873,7 @@ object RestActionBuilderV3 {
         }
 
         if (multipartParts.isNotEmpty()) {
-            gene = withMinimalFiles(gene, bodies, multipartParts)
+            gene = withMinimalFiles(gene, multipartParts)
         }
 
         val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts)
@@ -919,11 +919,11 @@ object RestActionBuilderV3 {
         return properties.entries.associate { (name, propertySchema) ->
             //both the encoding entry and its contentType are optional in OpenAPI
             val encoding = multipart.encoding?.get(name)
-            val declared = encoding?.contentType?.let { firstContentType(it) }
+            val declared = encoding?.contentType?.let { contentTypes(it) } ?: listOf()
             //for arrays, `format: binary` is on the items
             val isFile = propertySchema?.format.equals("binary", ignoreCase = true)
                     || propertySchema?.items?.format.equals("binary", ignoreCase = true)
-            name to PartMeta(isFile = isFile, contentType = declared)
+            name to PartMeta(isFile = isFile, contentType = declared.firstOrNull(), declaredContentTypes = declared)
         }
     }
 
@@ -931,7 +931,7 @@ object RestActionBuilderV3 {
      * A file part whose content type is declared in `encoding` always gets the minimal valid file of that type,
      * which passes content checks (eg magic bytes), instead of a random string.
      */
-    private fun withMinimalFiles(gene: Gene, bodies: Map<String, MediaType>, parts: Map<String, PartMeta>): Gene {
+    private fun withMinimalFiles(gene: Gene, parts: Map<String, PartMeta>): Gene {
 
         val obj = gene.getWrappedGene(ObjectGene::class.java) ?: return gene
         //only plain objects are rebuilt, as for the schema of a multipart body
@@ -939,16 +939,12 @@ object RestActionBuilderV3 {
             return gene
         }
 
-        val encoding = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value?.encoding
-
         val fields = obj.fixedFields.map { field ->
-            if (parts[field.name]?.isFile != true) {
+            val part = parts[field.name]
+            if (part?.isFile != true) {
                 return@map field
             }
-            val declared = encoding?.get(field.name)?.contentType
-                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-                ?: listOf()
-            val files = MinimalFiles.forContentTypes(declared)
+            val files = MinimalFiles.forContentTypes(part.declaredContentTypes)
             if (files.isEmpty()) field else withMinimalFiles(field, files)
         }
 
@@ -971,9 +967,9 @@ object RestActionBuilderV3 {
         else -> gene
     }
 
-    //encoding contentType can be a comma-separated list, take the first
-    private fun firstContentType(contentType: String): String? =
-        contentType.substringBefore(",").trim().takeIf { it.isNotEmpty() }
+    //encoding contentType can be a comma-separated list
+    private fun contentTypes(contentType: String): List<String> =
+        contentType.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun possiblyOptional(gene: Gene, required: Boolean?): Gene {
         if (required != true) {

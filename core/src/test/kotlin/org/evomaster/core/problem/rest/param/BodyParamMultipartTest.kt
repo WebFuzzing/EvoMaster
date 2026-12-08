@@ -367,8 +367,8 @@ class BodyParamMultipartTest {
             ".docx" to "$office.wordprocessingml.document",
             ".pptx" to "$office.presentationml.presentation"
         ).forEach { (extension, type) ->
-            //the file is the minimal ZIP
-            val meta = PartMeta(isFile = true, contentType = type)
+            //not the first declared type, and the file is the minimal ZIP
+            val meta = PartMeta(isFile = true, contentType = "image/png", declaredContentTypes = listOf("image/png", type))
             val out = render(body(mapOf("file" to meta), listOf(fileWithMinimalFile("file", MinimalFiles.ZIP))))
 
             assertTrue(out.contains("filename=\"file$extension\""), out)

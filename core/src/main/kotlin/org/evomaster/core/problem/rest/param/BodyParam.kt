@@ -32,7 +32,12 @@ import java.nio.charset.StandardCharsets
  * @param isFile whether the part needs a "filename" in its Content-Disposition
  * @param contentType from `encoding[<property>].contentType`, if declared
  */
-data class PartMeta(val isFile: Boolean, val contentType: String? = null)
+data class PartMeta(
+    val isFile: Boolean,
+    val contentType: String? = null,
+    //all the types in `encoding`, as it can be a comma-separated list
+    val declaredContentTypes: List<String> = listOfNotNull(contentType)
+)
 
 
 class BodyParam(gene: Gene,
@@ -210,7 +215,7 @@ class BodyParam(gene: Gene,
     private fun partContentType(name: String, leaf: Gene): String {
         val meta = parts[name]
         if (meta?.isFile == true) {
-            MinimalFiles.contentTypeOf(leaf.getValueAsRawString(), listOfNotNull(meta.contentType))?.let { return it }
+            MinimalFiles.contentTypeOf(leaf.getValueAsRawString(), meta.declaredContentTypes)?.let { return it }
         }
         return meta?.contentType
             ?: when {

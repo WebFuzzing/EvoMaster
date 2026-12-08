@@ -42,19 +42,16 @@ class BBMultipartEMTest : SpringTestBase() {
             3,
             /*
                 The harness asserts this is EXACTLY the set of targets the generated tests cover, so it
-                doubles as a statement of what the feature can and cannot reach. Deliberately absent
-                MP_EXTENSION_REJECTED and MP_NO_EXTENSION, because the filename is derived from the
-                declared encoding (or from the selected minimal file), so it always has a valid extension.
+                doubles as a statement of what the feature can and cannot reach.
              */
             listOf(
                 "MP_TEXT_ONLY",
                 "MP_STORE_ONLY",
                 "MP_EXTENSION_ACCEPTED",
                 "MP_CONTENT_INVALID",
-                //minimal valid PNG, sent as bytes
+                //no encoding on /validate: the minimal PNG of /whitelist gets there by binding the parts named "file"
                 "MP_CONTENT_VALID",
                 "MP_ONLY"
-                //TODO MP_CONTENT_VALID, to be added in next iteration, when valid file content is generated
                 //TODO MP_EXTENSION_REJECTED and MP_NO_EXTENSION, to be added in next iteration, when the filename is mutated (now always "file.png")
             )
         ) { args: MutableList<String> ->
