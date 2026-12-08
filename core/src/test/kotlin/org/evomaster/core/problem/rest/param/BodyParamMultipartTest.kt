@@ -41,7 +41,7 @@ class BodyParamMultipartTest {
         return body(
             mapOf(
                 "title" to PartMeta(isFile = false),
-                "file" to PartMeta(isFile = true, contentType = "image/png")
+                "file" to PartMeta(isFile = true, declaredContentTypes = listOf("image/png"))
             ),
             listOf(title, file)
         )
@@ -104,7 +104,7 @@ class BodyParamMultipartTest {
     @Test
     fun testDeclaredEncodingWinsOverTheDefault() {
         val b = body(
-            mapOf("doc" to PartMeta(isFile = true, contentType = "application/pdf")),
+            mapOf("doc" to PartMeta(isFile = true, declaredContentTypes = listOf("application/pdf"))),
             listOf(str("doc", "%PDF"))
         )
         val out = render(b)
@@ -242,7 +242,7 @@ class BodyParamMultipartTest {
     @Test
     fun testArrayPropertyBecomesOnePartPerElement() {
         val b = body(
-            mapOf("attachments" to PartMeta(isFile = true, contentType = "image/png")),
+            mapOf("attachments" to PartMeta(isFile = true, declaredContentTypes = listOf("image/png"))),
             listOf(arrayField("attachments", listOf("AAA", "BBB", "CCC")))
         )
         val out = render(b)
@@ -260,7 +260,7 @@ class BodyParamMultipartTest {
     @Test
     fun testRepeatedPartsGetDistinctFilenamesFromTheirIndex() {
         val b = body(
-            mapOf("attachments" to PartMeta(isFile = true, contentType = "application/pdf")),
+            mapOf("attachments" to PartMeta(isFile = true, declaredContentTypes = listOf("application/pdf"))),
             listOf(arrayField("attachments", listOf("A", "B")))
         )
         val out = render(b)
@@ -279,7 +279,7 @@ class BodyParamMultipartTest {
     @Test
     fun testRepeatedPartsShareTheDeclaredMetadata() {
         val b = body(
-            mapOf("docs" to PartMeta(isFile = true, contentType = "text/csv")),
+            mapOf("docs" to PartMeta(isFile = true, declaredContentTypes = listOf("text/csv"))),
             listOf(arrayField("docs", listOf("A", "B")))
         )
         val out = render(b)
@@ -368,7 +368,7 @@ class BodyParamMultipartTest {
             ".pptx" to "$office.presentationml.presentation"
         ).forEach { (extension, type) ->
             //not the first declared type, and the file is the minimal ZIP
-            val meta = PartMeta(isFile = true, contentType = "image/png", declaredContentTypes = listOf("image/png", type))
+            val meta = PartMeta(isFile = true, declaredContentTypes = listOf("image/png", type))
             val out = render(body(mapOf("file" to meta), listOf(fileWithMinimalFile("file", MinimalFiles.ZIP))))
 
             assertTrue(out.contains("filename=\"file$extension\""), out)
@@ -378,7 +378,7 @@ class BodyParamMultipartTest {
 
     @Test
     fun testBinaryFileIsSentWithItsExactBytes() {
-        val b = body(mapOf("file" to PartMeta(isFile = true, contentType = "image/png")),
+        val b = body(mapOf("file" to PartMeta(isFile = true, declaredContentTypes = listOf("image/png"))),
             listOf(fileWithMinimalFile("file", MinimalFiles.PNG)))
 
         val png = MinimalFiles.files[MinimalFiles.PNG]!!.toByteArray(StandardCharsets.ISO_8859_1)

@@ -928,7 +928,7 @@ object RestActionBuilderV3 {
             //for arrays, `format: binary` is on the items
             val isFile = propertySchema?.format.equals("binary", ignoreCase = true)
                     || propertySchema?.items?.format.equals("binary", ignoreCase = true)
-            name to PartMeta(isFile = isFile, contentType = declared.firstOrNull(), declaredContentTypes = declared)
+            name to PartMeta(isFile = isFile, declaredContentTypes = declared)
         }
     }
 
@@ -951,7 +951,8 @@ object RestActionBuilderV3 {
             val gene = if (files.isNullOrEmpty()) {
                 getGene(partName, partSchema, schemaHolder, currentSchema, referenceClassDef = null, options = options, messages = messages)
             } else {
-                possiblyNullable(fileGene(partName, partSchema, files, options), partSchema.nullable == true)
+                //not nullable, as multipart has no null: a part is either sent or not (optional)
+                fileGene(partName, partSchema, files, options)
             }
             possiblyOptional(gene, schema.required?.contains(partName))
         }

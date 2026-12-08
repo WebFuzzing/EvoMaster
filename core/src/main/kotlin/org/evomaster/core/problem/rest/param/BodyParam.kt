@@ -34,9 +34,8 @@ import java.nio.charset.StandardCharsets
  */
 data class PartMeta(
     val isFile: Boolean,
-    val contentType: String? = null,
     //all the types in `encoding`, as it can be a comma-separated list
-    val declaredContentTypes: List<String> = listOfNotNull(contentType)
+    val declaredContentTypes: List<String> = listOf()
 )
 
 
@@ -217,7 +216,8 @@ class BodyParam(gene: Gene,
         if (meta?.isFile == true) {
             MinimalFiles.contentTypeOf(leaf.getValueAsRawString(), meta.declaredContentTypes)?.let { return it }
         }
-        return meta?.contentType
+        //a part has a single Content-Type, so the first declared one
+        return meta?.declaredContentTypes?.firstOrNull()
             ?: when {
                 meta?.isFile == true -> CONTENT_TYPE_OCTET_STREAM
                 leaf is ObjectGene -> CONTENT_TYPE_JSON

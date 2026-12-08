@@ -128,8 +128,8 @@ class MultipartBuilderTest {
         assertFalse(body.parts["metadata"]!!.isFile)
 
         //encoding is read only for what the schema declares
-        assertEquals("image/png", body.parts["file"]!!.contentType)
-        assertNull(body.parts["title"]!!.contentType)
+        assertEquals(listOf("image/png"), body.parts["file"]!!.declaredContentTypes)
+        assertTrue(body.parts["title"]!!.declaredContentTypes.isEmpty())
     }
 
     @Test
@@ -194,11 +194,11 @@ class MultipartBuilderTest {
         assertEquals(setOf("attachments", "tags"), body.parts.keys)
 
         assertTrue(body.parts["attachments"]!!.isFile)
-        assertEquals("image/jpeg", body.parts["attachments"]!!.contentType)
+        assertEquals(listOf("image/jpeg"), body.parts["attachments"]!!.declaredContentTypes)
 
         //an array of plain strings is not a file, and nothing was declared for it
         assertFalse(body.parts["tags"]!!.isFile)
-        assertNull(body.parts["tags"]!!.contentType)
+        assertTrue(body.parts["tags"]!!.declaredContentTypes.isEmpty())
     }
 
     @Test
