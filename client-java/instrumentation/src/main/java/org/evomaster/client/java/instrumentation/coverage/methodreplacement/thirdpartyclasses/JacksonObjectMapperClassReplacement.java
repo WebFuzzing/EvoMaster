@@ -68,13 +68,13 @@ public class JacksonObjectMapperClassReplacement extends ThirdPartyMethodReplace
 
     /**
      * Register the schema of the type a JSON document is read into, and check whether the document
-     * is a tainted value. Also used by {@link JacksonObjectReaderClassReplacement}.
+     * is a tainted value.
      *
      * @param content the document, or null if it is known not to be a tainted value, in which case only the
      *                schema is registered
      * @param isArray if true, valueType is the type of the elements, and not of the collection itself
      */
-    static void analyzeClass(Class<?> valueType, String content, boolean isArray){
+    private static void analyzeClass(Class<?> valueType, String content, boolean isArray){
         ClassToSchema.registerSchemaIfNeeded(valueType);
         if (content != null) {
             JsonTaint.handlePossibleJsonTaint(content, valueType, isArray);
