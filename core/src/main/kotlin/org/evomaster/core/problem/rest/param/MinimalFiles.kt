@@ -48,12 +48,23 @@ object MinimalFiles {
      */
     fun contentTypeOf(value: String): String? = files.entries.firstOrNull { it.value == value }?.key
 
+    /**
+     * Same, but if the ZIP is used for an Office type in [declared], then that type
+     */
+    fun contentTypeOf(value: String, declared: List<String>): String? {
+        val type = contentTypeOf(value)
+        if (type != ZIP) return type
+        return declared.firstOrNull { normalize(it) == ZIP }?.takeIf { isOfficeType(it) } ?: type
+    }
+
+    private fun isOfficeType(contentType: String) = contentType.contains("openxmlformats", ignoreCase = true)
+
     private fun normalize(contentType: String): String {
         val t = contentType.substringBefore(";").trim().lowercase()
         return when {
             t == "image/jpg" || t == "image/pjpeg" -> JPEG
             //Office files are zip archives
-            t.contains("zip") || t.contains("openxmlformats") -> ZIP
+            t.contains("zip") || isOfficeType(t) -> ZIP
             else -> t
         }
     }

@@ -210,7 +210,7 @@ class BodyParam(gene: Gene,
     private fun partContentType(name: String, leaf: Gene): String {
         val meta = parts[name]
         if (meta?.isFile == true) {
-            MinimalFiles.contentTypeOf(leaf.getValueAsRawString())?.let { return it }
+            MinimalFiles.contentTypeOf(leaf.getValueAsRawString(), listOfNotNull(meta.contentType))?.let { return it }
         }
         return meta?.contentType
             ?: when {

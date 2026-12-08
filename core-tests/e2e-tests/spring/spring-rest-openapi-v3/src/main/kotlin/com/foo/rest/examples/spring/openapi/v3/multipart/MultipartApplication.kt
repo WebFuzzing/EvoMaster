@@ -92,7 +92,8 @@ open class MultipartApplication {
             return ResponseEntity.status(415).body("only pdf")
         }
 
-        if (file.size > 10) {
+        //the minimal PDF is always sent, so it must fit
+        if (file.size > 1000) {
             return ResponseEntity.status(413).body("too large")
         }
 

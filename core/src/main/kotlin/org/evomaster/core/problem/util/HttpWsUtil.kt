@@ -26,6 +26,7 @@ object HttpWsUtil {
     const val CONTENT_TYPE_PNG = "image/png"
     const val CONTENT_TYPE_JPEG = "image/jpeg"
     const val CONTENT_TYPE_GIF = "image/gif"
+    const val CONTENT_TYPE_WEBP = "image/webp"
 
     //substrings, as these types have several variants (eg, image/svg+xml, application/x-zip-compressed)
     private const val CONTENT_TYPE_SVG_PREFIX = "image/svg"
@@ -40,6 +41,7 @@ object HttpWsUtil {
     private const val EXTENSION_PNG = ".png"
     private const val EXTENSION_JPG = ".jpg"
     private const val EXTENSION_GIF = ".gif"
+    private const val EXTENSION_WEBP = ".webp"
     private const val EXTENSION_SVG = ".svg"
     private const val EXTENSION_PDF = ".pdf"
     private const val EXTENSION_CSV = ".csv"
@@ -58,6 +60,7 @@ object HttpWsUtil {
         contentType.contains(CONTENT_TYPE_PNG, true) -> EXTENSION_PNG
         contentType.contains(CONTENT_TYPE_JPEG, true) -> EXTENSION_JPG
         contentType.contains(CONTENT_TYPE_GIF, true) -> EXTENSION_GIF
+        contentType.contains(CONTENT_TYPE_WEBP, true) -> EXTENSION_WEBP
         contentType.contains(CONTENT_TYPE_SVG_PREFIX, true) -> EXTENSION_SVG
         contentType.contains(CONTENT_TYPE_PDF, true) -> EXTENSION_PDF
         contentType.contains(CONTENT_TYPE_CSV, true) -> EXTENSION_CSV

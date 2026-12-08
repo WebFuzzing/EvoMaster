@@ -207,6 +207,7 @@ class BodyParamMultipartTest {
         assertEquals(".png", HttpWsUtil.extensionForContentType("image/png"))
         assertEquals(".jpg", HttpWsUtil.extensionForContentType("image/jpeg"))
         assertEquals(".gif", HttpWsUtil.extensionForContentType("image/gif"))
+        assertEquals(".webp", HttpWsUtil.extensionForContentType("image/webp"))
         assertEquals(".svg", HttpWsUtil.extensionForContentType("image/svg+xml"))
         assertEquals(".pdf", HttpWsUtil.extensionForContentType("application/pdf"))
         assertEquals(".csv", HttpWsUtil.extensionForContentType("text/csv"))
@@ -220,6 +221,13 @@ class BodyParamMultipartTest {
         assertEquals(".txt", HttpWsUtil.extensionForContentType("text/plain"))
         assertEquals(".bin", HttpWsUtil.extensionForContentType("application/octet-stream"))
         assertEquals(".bin", HttpWsUtil.extensionForContentType("something/unknown"))
+    }
+
+    @Test
+    fun testAllMinimalFilesHaveAnExtension() {
+        MinimalFiles.files.keys.forEach {
+            assertNotEquals(".bin", HttpWsUtil.extensionForContentType(it), "No extension for $it")
+        }
     }
 
 
@@ -349,6 +357,23 @@ class BodyParamMultipartTest {
 
         assertTrue(out.contains("filename=\"file.jpg\""), out)
         assertTrue(out.contains("Content-Type: image/jpeg"), out)
+    }
+
+    @Test
+    fun testOfficeTypesKeepTheirDeclaredTypeAndExtension() {
+        val office = "application/vnd.openxmlformats-officedocument"
+        mapOf(
+            ".xlsx" to "$office.spreadsheetml.sheet",
+            ".docx" to "$office.wordprocessingml.document",
+            ".pptx" to "$office.presentationml.presentation"
+        ).forEach { (extension, type) ->
+            //the file is the minimal ZIP
+            val meta = PartMeta(isFile = true, contentType = type)
+            val out = render(body(mapOf("file" to meta), listOf(fileWithMinimalFile("file", MinimalFiles.ZIP))))
+
+            assertTrue(out.contains("filename=\"file$extension\""), out)
+            assertTrue(out.contains("Content-Type: $type$CRLF"), out)
+        }
     }
 
     @Test

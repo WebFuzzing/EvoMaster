@@ -37,7 +37,7 @@ class MultipartFilesEMTest : SpringTestBase() {
 
             assertTrue(solution.individuals.size >= 1)
 
-            assertHasAtLeastOne(solution, HttpVerb.POST, 422, "/api/multipartfiles/image", null)
+            //no 422 on /image: with `encoding` declared, the minimal PNG is always sent
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/multipartfiles/image", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 415, "/api/multipartfiles/picture", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/multipartfiles/picture", null)
