@@ -463,12 +463,13 @@ abstract class Gene(
             return false
         }
 
-        val ancestor = parent
-        while(ancestor != null && ancestor is Gene) {
+        var ancestor = parent
+        while(ancestor is Gene) {
             if(! ancestor.checkForLocallyValidIgnoringChildren()){
                 //even if a child is valid, it could break a constraint on parent(s)
                 return false
             }
+            ancestor = ancestor.parent
         }
         return true
     }
@@ -693,7 +694,7 @@ abstract class Gene(
                 if (!valid) {
                     LoggingUtil.uniqueWarn(
                         log,
-                        "the mutated value for Gene ($name with type ${this::class.java.simpleName}) cannot satisfy its `mutationCheck` after 3 attempts"
+                        "the mutated value for Gene ($name with type ${this::class.java.simpleName}) cannot satisfy its `checkValidityAfterMutation` after 3 attempts"
                     )
                     if (log.isTraceEnabled)
                         log.trace("invoke GeneUtils.repairGenes")
@@ -1250,7 +1251,7 @@ abstract class Gene(
         val current = copy()
         val ok = updateValue()
 
-        if (!ok || (currentlyValid && !isGloballyValid())) {
+        if (!ok || (currentlyValid && !checkValidityAfterMutation())) {
             //revert back
             val success = unsafeCopyValueFrom(current)
             //reversion should always work... if fails, it is a bug
