@@ -380,7 +380,7 @@ abstract class Gene(
     /**
      * Hook invoked right before a selected child gene is mutated inside [standardMutation].
      * Subclasses with cross-child invariants that require rollback on failed mutation checks
-     * can capture pre-mutation state here without introducing side effects into [mutationCheck].
+     * can capture pre-mutation state here without introducing side effects into [checkValidityAfterMutation].
      */
     protected open fun beforeChildMutation(child: Gene) {
         //do nothing
@@ -392,10 +392,12 @@ abstract class Gene(
      *  "Locally" here means that the constraints are based only on the current gene and all its children,
      *  but not genes up in the hierarchy and in other actions.
      *
-     * Note that the method is mainly used for debugging and testing purposes.
-     *  e.g., for NumberGene, if min and max are specified, the value should be within min..max.
-     *        for FloatGene with precision 2, the value 10.222 would not be considered as a valid gene.
-     * Sampling a gene at random until is valid could end up in an infinite loop, so should be avoided.
+     * For example, for NumberGene, if min and max are specified, the value should be within min..max.
+     * For FloatGene with precision 2, the value 10.222 would not be considered as a valid gene.
+     *
+     * Ideally, all operations would keep a gene locally valid.
+     * But, at times, depending on the type of constraints, it might not be possible to guarantee.
+     * Warning: sampling a gene at random until is valid could end up in an infinite loop, so should be avoided.
      *
      * Validity is based only internal constraints. if those constraints lead to meaningless data (eg
      * a date object with month index 42), it would still be "valid".
@@ -414,7 +416,11 @@ abstract class Gene(
 
     /**
      * Force each gene to implement this method.
-     * This MUST not check its children.
+     * This MUST not directly check the validity of the children, as that is automatically done recursively.
+     * However, the "state" of the children might be used when determining the validity of this gene.
+     * Ie, a valid child might still make this gene fail its validity.
+     * A common example is a when representing a "set", where children must be unique.
+     * Two duplicated children would be valid, but the "set" containing them would not.
      */
     protected abstract fun checkForLocallyValidIgnoringChildren(): Boolean
 
@@ -447,20 +453,25 @@ abstract class Gene(
     protected open fun checkForGloballyValid() = true
 
     /**
-     * mutated gene should pass the check if needed, eg, DateGene
-     *
-     * In some cases, we must have genes with 'valid' values.
-     * For example, a date with month 42 would be invalid.
-     * On the one hand, it can still be useful for robustness testing
-     * to provide such invalid values in a HTTP call. On the other hand,
-     * it would be pointless to try to add it directly into a database,
-     * as that SQL command would simply fail without any SUT code involved.
-     *
-     * FIXME This will be removed once we refactor how we do Robustness Testing using
-     * ChoiceGene
+     * After a gene is mutated, even if it is kept valid, other genes might lose their validity.
+     * We could check if the entire individual is globally valid after each mutation.
+     * But that would be possibly inefficient.
+     * So, this is a more efficient check for side-effects, avoiding whole recomputation.
      */
-    @Deprecated("will be removed")
-    open fun mutationCheck(): Boolean = true
+    fun checkValidityAfterMutation(): Boolean{
+        if(!isGloballyValid()) {
+            return false
+        }
+
+        val ancestor = parent
+        while(ancestor != null && ancestor is Gene) {
+            if(! ancestor.checkForLocallyValidIgnoringChildren()){
+                //even if a child is valid, it could break a constraint on parent(s)
+                return false
+            }
+        }
+        return true
+    }
 
 
     /*
@@ -677,7 +688,7 @@ abstract class Gene(
                         it.second
                     )
                     mutateCounter += 1
-                    valid = mutationCheck()
+                    valid = checkValidityAfterMutation()
                 } while (!valid && mutateCounter <= 3)
                 if (!valid) {
                     LoggingUtil.uniqueWarn(
