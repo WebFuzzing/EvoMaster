@@ -39,7 +39,6 @@ abstract class ActionTestCaseNamingStrategy(
      * Per-individual caches. Computing these requires traversing all the actions of an individual, which is
      * expensive for individuals with thousands of actions (e.g., SQL insertions). As the same individual can be
      * named several times (initial naming + ambiguity resolution), we compute them only once.
-     * Must be declared before the init block, as used there.
      */
     private val environmentUsageCache = mutableMapOf<EvaluatedIndividual<*>, EnvironmentUsage>()
     private val detectedFaultsCache = mutableMapOf<EvaluatedIndividual<*>, Set<FaultCategory>>()
