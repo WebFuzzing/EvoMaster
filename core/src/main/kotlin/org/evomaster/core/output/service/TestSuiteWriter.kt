@@ -1,6 +1,7 @@
 package org.evomaster.core.output.service
 
 import com.google.inject.Inject
+import junit.framework.TestSuite
 import org.evomaster.client.java.controller.api.dto.database.operations.*
 import org.evomaster.client.java.instrumentation.shared.ExternalServiceSharedUtils
 import org.evomaster.core.EMConfig
@@ -30,6 +31,7 @@ import org.evomaster.test.utils.EMTestUtils
 import org.evomaster.test.utils.SeleniumEMUtils
 import org.evomaster.test.utils.js.JsLoader
 import org.evomaster.test.utils.py.PyLoader
+import org.junit.runners.Suite
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -109,6 +111,30 @@ class TestSuiteWriter {
     @Inject
     private lateinit var statistics: Statistics
 
+    /**
+     * write each test suite of [suites] to a separate, self-contained file, with its own SUT instance.
+     */
+    fun writeSuites(suites: List<TestSuiteCode>) {
+        suites.forEach { suite -> writeTests(suite) }
+    }
+
+    /**
+     * write test [suites] that share a single SUT instance to reduce the overhead
+     * of starting and stopping the SUT.
+     * Note that this option is currently supported only for JUnit 4 and JUnit 5.
+     */
+    fun writeSharedSutSuites(suites: List<TestSuiteCode>, solution: Solution<*>, controllerName: String?, controllerInput: String?, timestamp: String = ""){
+        val format = config.outputFormat
+        if (!format.isJUnit())
+            throw IllegalArgumentException("Only JUnit suites can be written with shared sut settings.")
+
+        if (format.isJUnit4()){
+            writeSharedSutSuitesForJunit4(suites, solution, controllerName, controllerInput, timestamp)
+        }else if (format.isJUnit5()){
+            writeSharedSutSuitesForJunit5(suites, solution, controllerName, controllerInput, timestamp)
+        }
+    }
+
     fun writeTests(testSuiteCode: TestSuiteCode){
         saveToDisk(testSuiteCode.code, Paths.get(config.outputFolder, testSuiteCode.testSuitePath))
     }
@@ -140,19 +166,84 @@ class TestSuiteWriter {
 
     }
 
+    /**
+     * Writes the test classes, a base that resets the SUT before each test, and an aggregate
+     * suite that starts and stops the SUT once. [solution] covers all split test classes.
+     *
+     * Select only the aggregate in Maven Surefire to run its lifecycle and avoid running
+     * the test classes twice: `mvn -Dtest=Example_SharedSutSuite test`.
+     */
+    fun writeSharedSutSuitesForJunit4(suites: List<TestSuiteCode>, solution: Solution<*>, controllerName: String?, controllerInput: String?, timestamp: String = ""){
+        if (suites.isEmpty()) return
+        val base = sharedBaseName(solution)
+        writeSharedBase(solution, base, timestamp, controllerName, controllerInput)
+        writeSuites(suites)
+        writeSharedJunit4Suite(solution, suites, base)
+    }
+
+    /** JUnit 4 suites must be run through this aggregate to share one SUT lifecycle. */
+    private fun writeSharedJunit4Suite(solution: Solution<*>, suites: List<TestSuiteCode>, base: TestSuiteFileName) {
+        val name = TestSuiteFileName(solution.getFileName().name + "_SharedSutSuite")
+        val lines = Lines(config.outputFormat)
+        if (name.hasPackage()) {
+            addStatement("package ${name.getPackage()}", lines)
+            lines.addEmpty()
+        }
+        listOf("org.junit.BeforeClass", "org.junit.AfterClass", "org.junit.runner.RunWith", "org.junit.runners.Suite")
+            .forEach { addImport(it, lines) }
+        lines.addEmpty()
+        lines.addSingleCommentLine("Run this suite to execute the generated tests with one shared SUT lifecycle.")
+        val suiteClasses = suites.joinToString(", ") {
+            if (config.outputFormat.isJava()) "${it.testSuiteName}.class" else "${it.testSuiteName}::class"
+        }
+        if (config.outputFormat.isJava()) {
+            lines.add("@RunWith(Suite.class)")
+            lines.add("@Suite.SuiteClasses({$suiteClasses})")
+            lines.add("public class ${name.getClassName()} {")
+            lines.indented {
+                lines.add("@BeforeClass public static void startSharedSut() { ${base.name}.initClass(); }")
+                lines.add("@AfterClass public static void stopSharedSut() { ${base.name}.tearDown(); }")
+            }
+            lines.add("}")
+        } else {
+            lines.add("@RunWith(Suite::class)")
+            lines.add("@Suite.SuiteClasses($suiteClasses)")
+            lines.add("class ${name.getClassName()} {")
+            lines.indented {
+                lines.add("companion object {")
+                lines.indented {
+                    lines.add("@BeforeClass @JvmStatic fun startSharedSut() { ${base.name}.initClass() }")
+                    lines.add("@AfterClass @JvmStatic fun stopSharedSut() { ${base.name}.tearDown() }")
+                }
+                lines.add("}")
+            }
+            lines.add("}")
+        }
+        saveToDisk(lines.toString(), getTestSuitePath(name, config))
+    }
+
+    fun writeSharedSutSuitesForJunit5(suites: List<TestSuiteCode>, solution: Solution<*>, controllerName: String?, controllerInput: String?, timestamp: String = ""){
+        if (suites.isEmpty()) return
+        writeBaseTestForJunit5(solution, sharedBaseName(solution), timestamp, controllerName, controllerInput)
+        writeSuites(suites)
+    }
+
+    fun sharedBaseName(solution: Solution<*>) = TestSuiteFileName(solution.getFileName().name + "_SharedSutBase")
 
     fun convertToCompilableTestCode(
         solution: Solution<*>,
         testSuiteFileName: TestSuiteFileName,
         timestamp: String = "",
         controllerName: String?,
-        controllerInput: String?
+        controllerInput: String?,
+        sharedBase: TestSuiteFileName? = null
     ): TestSuiteCode {
 
         val lines = Lines(config.outputFormat)
         val testSuiteOrganizer = TestSuiteOrganizer(config, llmService)
 
-        header(solution, testSuiteFileName, lines, timestamp, controllerName)
+        val shared = sharedBase != null
+        header(solution, testSuiteFileName, lines, timestamp, controllerName, baseName = sharedBase)
 
         if (!config.outputFormat.isJavaScript()) {
             /*
@@ -163,7 +254,9 @@ class TestSuiteWriter {
 
         classFields(lines, config.outputFormat)
 
-        beforeAfterMethods(solution, controllerName, controllerInput, lines, config.outputFormat, testSuiteFileName)
+        if (!shared) {
+            beforeAfterMethods(solution, controllerName, controllerInput, lines, config.outputFormat, testSuiteFileName)
+        }
 
         val tests = TimeUtils.measureTimeMillis(
             {ms, _ -> statistics.reportTimeSpentInChoosingTestNames(ms)},
@@ -217,8 +310,8 @@ class TestSuiteWriter {
         testCaseWriter.additionalTestHandling(tests)
 
         return TestSuiteCode(
-            solution.getFileName().name,
-            solution.getFileRelativePath(config.outputFormat),
+            testSuiteFileName.name,
+            testSuiteFileName.getAsPath(config.outputFormat),
             lines.toString(),
             tc
         )
@@ -231,6 +324,106 @@ class TestSuiteWriter {
         val dtoWriter = DtoWriter(config.outputFormat)
         dtoWriter.write(testSuitePath, testSuiteFileName.getPackage(), solution)
         containsDtos = dtoWriter.containsDtos()
+    }
+
+    /**
+     * Writes one shared base file and returns its generated code. The other files are the
+     * generated suites, which extend this base. For Java the structure is:
+     *
+     * ```java
+     * // Example_SharedSutBase.java (for a solution named Example)
+     * @ExtendWith(Example_SharedSutBase.SharedSutExtension.class)
+     * public class Example_SharedSutBase {
+     *     // Shared controller, base URL, and other lifecycle state.
+     *     public static void initClass() { ... } // Starts the SUT and supporting services.
+     *     public static void tearDown() { ... }  // Stops them.
+     *     @BeforeEach public void initTest() { ... } // Resets state before each test.
+     *
+     *     public static class SharedSutExtension implements BeforeAllCallback {
+     *         // The root store creates one CloseableResource, which calls initClass()
+     *         // when created and tearDown() when the root execution ends.
+     *     }
+     * }
+     *
+     * // Each generated suite is in its own file.
+     * public class GeneratedSuite extends Example_SharedSutBase {
+     *     // Generated test methods.
+     * }
+     * ```
+     *
+     * Kotlin output has the same structure in `.kt` files, with an open base class
+     * and lifecycle state and methods in its companion object. The extension is nested
+     * in the base file; it is not written as a separate file.
+     */
+    fun writeBaseTestForJunit5(
+        solution: Solution<*>,
+        name: TestSuiteFileName,
+        timestamp: String = "",
+        controllerName: String?,
+        controllerInput: String?
+    ): TestSuiteCode {
+        require(config.outputFormat.isJUnit5()) { "The shared test base requires JUnit 5 output." }
+        return writeSharedBase(solution, name, timestamp, controllerName, controllerInput)
+    }
+
+    private fun writeSharedBase(solution: Solution<*>, name: TestSuiteFileName, timestamp: String, controllerName: String?, controllerInput: String?): TestSuiteCode {
+        val lines = Lines(config.outputFormat)
+        header(solution, name, lines, timestamp, controllerName, isBaseClass = true)
+        lines.indent()
+        classFields(lines, config.outputFormat)
+        beforeAfterMethods(solution, controllerName, controllerInput, lines, config.outputFormat, name, sharedBase = true)
+        if (config.outputFormat.isJUnit5()) sharedSutExtension(lines, name)
+        lines.deindent()
+        footer(lines)
+
+        val base = TestSuiteCode(name.name, name.getAsPath(config.outputFormat), lines.toString(), emptyList())
+        writeTests(base)
+        return base
+    }
+
+    private fun sharedSutExtension(lines: Lines, name: TestSuiteFileName) {
+        val base = name.getClassName()
+        lines.addEmpty(2)
+        if (config.outputFormat.isJava()) {
+            lines.add("public static class SharedSutExtension implements BeforeAllCallback {")
+            lines.indented {
+                lines.add("private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(SharedSutExtension.class);")
+                lines.add("@Override")
+                lines.add("public void beforeAll(ExtensionContext context) {")
+                lines.indented {
+                    lines.add("""context.getRoot().getStore(NAMESPACE).getOrComputeIfAbsent("SUT", key -> new SharedSut(), SharedSut.class);""")
+                }
+                lines.add("}")
+                lines.add("private static class SharedSut implements ExtensionContext.Store.CloseableResource {")
+                lines.indented {
+                    lines.add("SharedSut() { $base.initClass(); }")
+                    lines.add("@Override public void close() { $base.tearDown(); }")
+                }
+                lines.add("}")
+            }
+            lines.add("}")
+        } else {
+            lines.add("class SharedSutExtension : BeforeAllCallback {")
+            lines.indented {
+                lines.add("companion object {")
+                lines.indented {
+                    lines.add("private val namespace = ExtensionContext.Namespace.create(SharedSutExtension::class.java)")
+                }
+                lines.add("}")
+                lines.add("override fun beforeAll(context: ExtensionContext) {")
+                lines.indented {
+                    lines.add("""context.root.getStore(namespace).getOrComputeIfAbsent("SUT", { SharedSut() }, SharedSut::class.java)""")
+                }
+                lines.add("}")
+                lines.add("private class SharedSut : ExtensionContext.Store.CloseableResource {")
+                lines.indented {
+                    lines.add("init { $base.initClass() }")
+                    lines.add("override fun close() { $base.tearDown() }")
+                }
+                lines.add("}")
+            }
+            lines.add("}")
+        }
     }
 
     /**
@@ -418,7 +611,9 @@ class TestSuiteWriter {
         name: TestSuiteFileName,
         lines: Lines,
         timestamp: String = "",
-        controllerName: String?
+        controllerName: String?,
+        isBaseClass: Boolean = false,
+        baseName: TestSuiteFileName? = null
     ) {
 
         val format = config.outputFormat
@@ -448,6 +643,11 @@ class TestSuiteWriter {
             addImport("org.junit.jupiter.api.Test", lines)
             addImport("org.junit.jupiter.api.Timeout", lines)
             addImport("org.junit.jupiter.api.Assertions.*", lines, true)
+            if (isBaseClass) {
+                addImport("org.junit.jupiter.api.extension.ExtendWith", lines)
+                addImport("org.junit.jupiter.api.extension.BeforeAllCallback", lines)
+                addImport("org.junit.jupiter.api.extension.ExtensionContext", lines)
+            }
             if (config.useTestMethodOrder) {
                 addImport("org.junit.jupiter.api.MethodOrderer", lines)
                 addImport("org.junit.jupiter.api.TestMethodOrder", lines)
@@ -459,6 +659,13 @@ class TestSuiteWriter {
             addImport("org.junit.Before", lines)
             addImport("org.junit.Test", lines)
             addImport("org.junit.Assert.*", lines, true)
+        }
+        if (baseName != null && format.isKotlin()) {
+            val declarations = Lines(format)
+            staticVariables(null, null, declarations, solution)
+            Regex("(?m)^\\s*(?:private\\s+)?(?:lateinit\\s+|const\\s+)?(?:val|var|fun)\\s+(\\w+)")
+                .findAll(declarations.toString()).map { it.groupValues[1] }.distinct()
+                .forEach { addImport("${baseName.name}.Companion.$it", lines) }
         }
 
         if (format.isJava()) {
@@ -664,7 +871,7 @@ class TestSuiteWriter {
         }
 
         if (format.isJavaOrKotlin() || format.isCsharp() || format.isPython()) {
-            defineClass(name, lines)
+            defineClass(name, lines, isBaseClass, baseName)
             lines.addEmpty()
         }
     }
@@ -704,8 +911,19 @@ class TestSuiteWriter {
         controllerName: String?,
         controllerInput: String?,
         lines: Lines,
-        solution: Solution<*>
+        solution: Solution<*>,
+        sharedBase: Boolean = false
     ) {
+
+        if (sharedBase) {
+            val declarations = Lines(config.outputFormat)
+            staticVariables(controllerName, controllerInput, declarations, solution)
+            val visibility = if (config.outputFormat.isJava()) "protected" else "internal"
+            declarations.toString().trimEnd('\n').split('\n').forEach {
+                lines.add(it.replace(Regex("^(\\s*)private\\b"), "\$1$visibility"))
+            }
+            return
+        }
 
         val wireMockServers = getActiveWireMockServers()
 
@@ -823,7 +1041,7 @@ class TestSuiteWriter {
         // for generated code should be false.
     }
 
-    private fun initClassMethod(solution: Solution<*>, lines: Lines) {
+    private fun initClassMethod(solution: Solution<*>, lines: Lines, sharedBase: Boolean = false) {
 
         // Note: for C#, this is done in the Fixture class
 
@@ -836,7 +1054,7 @@ class TestSuiteWriter {
             return
         }
 
-        when {
+        if (!sharedBase) when {
             format.isJUnit4() -> lines.add("@BeforeClass")
             format.isJUnit5() -> lines.add("@BeforeAll")
         }
@@ -1000,7 +1218,7 @@ class TestSuiteWriter {
         }
     }
 
-    private fun tearDownMethod(lines: Lines, solution: Solution<*>) {
+    private fun tearDownMethod(lines: Lines, solution: Solution<*>, sharedBase: Boolean = false) {
 
         if (config.blackBox) {
             return
@@ -1008,7 +1226,7 @@ class TestSuiteWriter {
 
         val format = config.outputFormat
 
-        when {
+        if (!sharedBase) when {
             format.isJUnit4() -> lines.add("@AfterClass")
             format.isJUnit5() -> lines.add("@AfterAll")
         }
@@ -1144,20 +1362,21 @@ class TestSuiteWriter {
         controllerInput: String?,
         lines: Lines,
         format: OutputFormat,
-        testSuiteFileName: TestSuiteFileName
+        testSuiteFileName: TestSuiteFileName,
+        sharedBase: Boolean = false
     ) {
 
         lines.addEmpty()
 
         val staticInit = {
-            staticVariables(controllerName, controllerInput, lines, solution)
+            staticVariables(controllerName, controllerInput, lines, solution, sharedBase)
 
             if (!format.isCsharp()) {
                 lines.addEmpty(2)
-                initClassMethod(solution, lines)
+                initClassMethod(solution, lines, sharedBase)
                 lines.addEmpty(2)
 
-                tearDownMethod(lines, solution)
+                tearDownMethod(lines, solution, sharedBase)
             }
         }
 
@@ -1200,11 +1419,17 @@ class TestSuiteWriter {
         }
     }
 
-    private fun defineClass(name: TestSuiteFileName, lines: Lines) {
+    private fun defineClass(name: TestSuiteFileName, lines: Lines, isBaseClass: Boolean = false, baseName: TestSuiteFileName? = null) {
 
         lines.addEmpty()
 
         val format = config.outputFormat
+
+        if (isBaseClass && format.isJUnit5()) {
+            if (format.isJava()) lines.add("@ExtendWith(${name.getClassName()}.SharedSutExtension.class)")
+            else lines.add("@ExtendWith(${name.getClassName()}.SharedSutExtension::class)")
+            lines.addEmpty()
+        }
 
         if (format.isKotlin() && format.isJUnit5() && config.useTestMethodOrder) {
             lines.add("@TestMethodOrder(MethodOrderer.MethodName::class)")
@@ -1212,13 +1437,15 @@ class TestSuiteWriter {
 
         when {
             format.isJava() -> lines.append("public ")
-            format.isKotlin() -> lines.append("internal ")
+            format.isKotlin() -> lines.append(if (isBaseClass) "internal open " else "internal ")
             format.isCsharp() -> lines.append("public ")
         }
 
         when {
             format.isCsharp() -> lines.append("class ${name.getClassName()} : IClassFixture<$fixtureClass> {")
             format.isPython() -> lines.append("class ${name.getClassName()}(unittest.TestCase):")
+            baseName != null && format.isJava() -> lines.append("class ${name.getClassName()} extends ${baseName.name} {")
+            baseName != null && format.isKotlin() -> lines.append("class ${name.getClassName()} : ${baseName.name}() {")
             else -> lines.append("class ${name.getClassName()} {")
         }
     }
