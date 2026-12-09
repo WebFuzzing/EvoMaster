@@ -430,7 +430,7 @@ abstract class Gene(
         }
         //TODO check bindings
 
-        return checkForGloballyValid() && getViewOfChildren().all { it.isGloballyValid() }
+        return flatView().all { it.checkForGloballyValid() }
     }
 
     override fun callWinstonWolfe() {
