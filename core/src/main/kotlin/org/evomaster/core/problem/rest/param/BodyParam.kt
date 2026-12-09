@@ -30,11 +30,10 @@ import java.nio.charset.StandardCharsets
  * Info of a part of a multipart/form-data body, taken from the OpenAPI schema.
  *
  * @param isFile whether the part needs a "filename" in its Content-Disposition
- * @param contentType from `encoding[<property>].contentType`, if declared
+ * @param declaredContentTypes from `encoding[<property>].contentType`, as it can be a comma-separated list
  */
 data class PartMeta(
     val isFile: Boolean,
-    //all the types in `encoding`, as it can be a comma-separated list
     val declaredContentTypes: List<String> = listOf()
 )
 

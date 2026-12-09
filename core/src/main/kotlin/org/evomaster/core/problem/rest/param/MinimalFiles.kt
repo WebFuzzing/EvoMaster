@@ -1,12 +1,7 @@
 package org.evomaster.core.problem.rest.param
 
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.Base64
-import java.util.zip.CRC32
-import java.util.zip.Deflater
-import javax.imageio.ImageIO
 
 /**
  * Smallest valid file of each content type, to pass the checks APIs do on uploads (eg magic bytes, or decoding).
@@ -33,13 +28,26 @@ object MinimalFiles {
      * Content type to file. PDF is ASCII only, the others need the multipart body to be sent as bytes.
      */
     val files: Map<String, String> by lazy {
-        listOfNotNull(
-            PDF to pdf(),
-            PNG to png(),
-            jpeg()?.let { JPEG to it },
+        listOf(
+            //1 empty page. The xref offsets are the byte positions of each "k 0 obj", and its lines end with a space
+            PDF to listOf(
+                "%PDF-1.4",
+                "1 0 obj", "<< /Type /Catalog /Pages 2 0 R >>", "endobj",
+                "2 0 obj", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "endobj",
+                "3 0 obj", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] >>", "endobj",
+                "xref", "0 4",
+                "0000000000 65535 f ", "0000000009 00000 n ", "0000000058 00000 n ", "0000000115 00000 n ",
+                "trailer", "<< /Size 4 /Root 1 0 R >>",
+                "startxref", "182",
+                "%%EOF"
+            ).joinToString("\n", postfix = "\n"),
+            //1x1 RGBA, transparent
+            PNG to fromHex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c6360000200000500017a5eab3f0000000049454e44ae426082"),
+            //1x1 grayscale, optimized Huffman tables
+            JPEG to fromBase64("/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP7//2Q=="),
             GIF to fromHex("47494638396101000100800000ffffff00000021f90401000000002c00000000010001000002024401003b"),
             //1x1 lossless WebP
-            WEBP to fromBytes(Base64.getDecoder().decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")),
+            WEBP to fromBase64("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="),
             //empty archive, ie only the end of central directory record
             ZIP to fromHex("504b0506" + "00".repeat(18)),
             JSON to "{}",
@@ -94,64 +102,7 @@ object MinimalFiles {
 
     private fun fromBytes(bytes: ByteArray) = String(bytes, StandardCharsets.ISO_8859_1)
 
+    private fun fromBase64(b64: String) = fromBytes(Base64.getDecoder().decode(b64))
+
     private fun fromHex(hex: String) = fromBytes(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
-
-    private fun pdf(): String {
-        val objects = listOf(
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] >>"
-        )
-        val sb = StringBuilder("%PDF-1.4\n")
-        val offsets = objects.mapIndexed { i, o ->
-            val offset = sb.length
-            sb.append("${i + 1} 0 obj\n$o\nendobj\n")
-            offset
-        }
-        val xref = sb.length
-        sb.append("xref\n0 ${objects.size + 1}\n0000000000 65535 f \n")
-        offsets.forEach { sb.append(String.format("%010d 00000 n \n", it)) }
-        sb.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
-        return sb.toString()
-    }
-
-    private fun png(): String {
-        val out = ByteArrayOutputStream()
-        out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-        //1x1, 8 bits, RGBA
-        pngChunk(out, "IHDR", byteArrayOf(0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0))
-        //filter byte + 1 transparent pixel
-        pngChunk(out, "IDAT", deflate(byteArrayOf(0, 0, 0, 0, 0)))
-        pngChunk(out, "IEND", byteArrayOf())
-        return fromBytes(out.toByteArray())
-    }
-
-    private fun pngChunk(out: ByteArrayOutputStream, type: String, data: ByteArray) {
-        val typeBytes = type.toByteArray(StandardCharsets.US_ASCII)
-        out.write(int32(data.size))
-        out.write(typeBytes)
-        out.write(data)
-        val crc = CRC32().apply { update(typeBytes); update(data) }
-        out.write(int32(crc.value.toInt()))
-    }
-
-    private fun int32(v: Int) = byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte())
-
-    private fun deflate(data: ByteArray): ByteArray {
-        val deflater = Deflater()
-        deflater.setInput(data)
-        deflater.finish()
-        val buffer = ByteArray(64)
-        val n = deflater.deflate(buffer)
-        deflater.end()
-        return buffer.copyOf(n)
-    }
-
-    private fun jpeg(): String? = try {
-        val out = ByteArrayOutputStream()
-        if (ImageIO.write(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "jpg", out)) fromBytes(out.toByteArray()) else null
-    } catch (e: Exception) {
-        //eg, no image support in the JVM
-        null
-    }
 }
