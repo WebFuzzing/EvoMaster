@@ -648,7 +648,7 @@ abstract class EnterpriseFitness<T> : FitnessFunction<T>() where T : Individual 
             extra.heuristics
                 .filterNotNull().forEach {
                     if (it.type == ExtraHeuristicEntryDto.Type.REDIS) {
-                        statistics.reportNumberOfEvaluatedDocumentsForRedisHeuristic(it.numberOfEvaluatedRecords)
+                        statistics.reportNumberOfEvaluatedKeysForRedisHeuristic(it.numberOfEvaluatedRecords)
                         if (it.extraHeuristicEvaluationFailure) {
                             statistics.reportRedisHeuristicEvaluationFailure()
                         } else {
