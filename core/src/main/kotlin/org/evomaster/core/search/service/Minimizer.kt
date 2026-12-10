@@ -15,7 +15,9 @@ import org.evomaster.core.search.service.time.ExecutionPhaseController
 import org.evomaster.core.search.service.time.SearchStatusUpdater
 import org.evomaster.core.search.service.time.TimeBoxedPhase
 import org.evomaster.core.database.sql.SqlAction
-import org.evomaster.core.problem.rest.service.RestIndividualBuilder
+import org.evomaster.core.search.service.minimizer.AdaptiveDeltaDebuggingMainActionsListMinimizer
+import org.evomaster.core.search.service.minimizer.MainActionsListMinimizer
+import org.evomaster.core.search.service.minimizer.DepthFirstMainActionsListMinimizer
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -44,7 +46,6 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
 
     @Inject
     private lateinit var epc: ExecutionPhaseController
-
 
     override fun applyPhase() {
         minimizeMainActionsPerCoveredTargetInArchive()
@@ -78,9 +79,19 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
      * "EvoSuite: On The Challenges of Test Case Generation in the Real World"
      */
     private fun minimizeMainActionsPerCoveredTargetInArchive() {
+        minimizeMainActionsListIntoSingleMainAction()
+        if (config.enableAdvancedMinimization) {
+            minimizeMainActionsListIntoMultipleMainActions()
+        }
+    }
 
-        if(hasPhaseTimedOut()){
-           return
+    /**
+     * Minimizes every individual's main actions list into a list with one main action. This reduction can be achieved
+     * if a test case has independent main actions.
+     */
+    private fun minimizeMainActionsListIntoSingleMainAction() {
+        if (hasPhaseTimedOut()) {
+            return
         }
 
         recomputeArchiveWithFullCoverageInfo()
@@ -90,7 +101,7 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
                 it.size() > 1
             } //can't minimize below 1
 
-        if(current.isEmpty()){
+        if (current.isEmpty()) {
             LoggingUtil.getInfoLogger().info("No test to minimize")
             return
         }
@@ -100,38 +111,27 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
         val n = current.size
         var k = 0;
 
-        if(config.showProgress){
+        if (config.showProgress) {
             println()
-            printProgress(k,n)
+            printProgress(k, n)
         }
 
-        current.forEach{
+        current.forEach {
 
-            if(hasPhaseTimedOut()){
+            if (hasPhaseTimedOut()) {
                 return
             }
 
             k++
 
-            if(it !is GuiIndividual) { //doesn't make sense for GUI sequences, as strongly dependent
+            if (it !is GuiIndividual) { //doesn't make sense for GUI sequences, as strongly dependent
                 val singles = splitIntoSingleCalls(it)
                 singles.forEach { s ->
                     fitness.computeWholeAchievedCoverageForPostProcessing(s)?.run { archive.addIfNeeded(this) }
                 }
             }
 
-            /*
-                Above works well if each action is independent.
-                To handle cases in which there is need of more than 1 action together, we need to remove each
-                action one at a time, and see if there is any improvement. For example, having size N,
-                remove from 0 to N, one at a time. If any of those is successful (ie addIfNeeded returns true), then
-                re-apply recursively to all the successful copies with length N-1.
-             */
-            if (config.enableAdvancedMinimization) {
-                removeEachMainAction(it)
-            }
-
-            printProgress(k,n)
+            printProgress(k, n)
         }
     }
 
@@ -182,37 +182,67 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
     }
 
     /**
-     * Removes each main action from a copy of [ind] one at a time, starting from 0 up to N, being N its size.
-     * If there is any improvement (i.e. archive.addIfNeeded returns true), then it applies recursively to all its
-     * successful copies of length N-1.
+     * Reduces every individual's main actions list into a list with more than one main action.
+     *
+     * [minimizeMainActionsListIntoSingleMainAction] works well if each action is independent. However, there are cases
+     * where more than one main action is needed. This minimization is applied on those individuals that couldn't be
+     * reduced to a single main action, i.e. that have dependent main actions.
+     *
+     * This reduction is only done when [EMConfig.enableAdvancedMinimization] is true.
      */
-    private fun removeEachMainAction(ind: T) {
-        val originalSize = ind.size()
-        if (originalSize <= 2) { // these reductions were already analyzed when splitting into single calls
+    private fun minimizeMainActionsListIntoMultipleMainActions() {
+
+        if (hasPhaseTimedOut()) {
             return
         }
 
-        (0 until originalSize).forEach { index ->
-            val copy = ind.copy() as T
+        val current = archive.getCopyOfUniqueCoveringIndividuals()
+            .filter {
+                it.size() > 2
+            } // Minimize only those individuals that couldn't be reduced to a single main action
 
-            if (copy is RestIndividual) {
-                // TODO: code here will need to be refactored when having updated code for deleting actions
-                RestIndividualBuilder.removeReferencesToResourceIfCreated(copy, index)
-                removeBackwardLinksToAction(copy, index)
-            }
+        if (current.isEmpty()) {
+            LoggingUtil.getInfoLogger().info("No test to minimize into multiple main actions")
+            return
+        }
 
-            copy.removeMainExecutableAction(index)
-            copy.fixGeneBindingsIfNeeded()
+        LoggingUtil.getInfoLogger().info("Analyzing ${current.size} tests with size greater than 2")
 
-            if (copy is RestIndividual) {
-                copy.fixResourceForwardLinks()
-            }
+        val n = current.size
+        var k = 0
 
-            fitness.computeWholeAchievedCoverageForPostProcessing(copy)?.run {
-                if (archive.addIfNeeded(this)) {
-                    removeEachMainAction(this.individual)
+        if (config.showProgress) {
+            println()
+            printProgress(k, n)
+        }
+
+        // Used by the minimization algorithms to evaluate whether a reduction is useful.
+        val isAddedToTheArchive = { ind: T ->
+            fitness.computeWholeAchievedCoverageForPostProcessing(ind)?.run {
+                archive.addIfNeeded(this)
+            } ?: false
+        }
+
+        val mainActionsListMinimizer: MainActionsListMinimizer<T> =
+            when (config.advancedMinimizationStrategy) {
+                EMConfig.AdvancedMinimizationStrategy.DEPTH_FIRST -> {
+                    DepthFirstMainActionsListMinimizer(isAddedToTheArchive)
+                }
+
+                EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DELTA_DEBUGGING -> {
+                    AdaptiveDeltaDebuggingMainActionsListMinimizer(isAddedToTheArchive)
                 }
             }
+
+        current.forEach {
+
+            if (hasPhaseTimedOut()) {
+                return
+            }
+
+            k++
+            mainActionsListMinimizer.minimize(it)
+            printProgress(k, n)
         }
     }
 
@@ -308,28 +338,6 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
                     log.warn("Different status code $b returned from original $a, ie, $a != $b for endpoint: ${action.getName()}")
                     assert(false)
                 }
-            }
-        }
-    }
-
-    /**
-     *  Remove references to the links of [ind]'s main action at [index] made by the backward links of subsequent
-     *  actions.
-     */
-    private fun removeBackwardLinksToAction(ind: RestIndividual, index: Int) {
-        val actions = ind.seeMainExecutableActions()
-
-        if (index !in actions.indices) {
-            throw IllegalArgumentException("Index is out of main actions list bounds")
-        }
-
-        if (index == actions.indices.last || actions[index].links.isEmpty()) {
-            return
-        }
-
-        for (i in index + 1 until actions.size) {
-            if (actions[i].backwardLinkReference?.actualSourceActionLocalId == actions[index].getLocalId()) {
-                actions[i].backwardLinkReference = null
             }
         }
     }
