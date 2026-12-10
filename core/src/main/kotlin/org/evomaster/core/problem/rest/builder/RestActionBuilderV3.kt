@@ -825,6 +825,11 @@ object RestActionBuilderV3 {
         val isJsonPatch = options.enableJsonPatchSupport &&
                 verb == HttpVerb.PATCH && bodies.keys.any { it.contains("json-patch", ignoreCase = true) }
 
+        val multipart = if (options.enableMultipartFormDataSupport) {
+            resolveMultipartSchema(bodies, schemaHolder, currentSchema, messages)
+        } else null
+        val multipartParts = multipart?.let { extractMultipartParts(it.first, it.second, messages) } ?: mapOf()
+
         val name: String
         var gene: Gene
         if (isJsonPatch) {
@@ -857,7 +862,12 @@ object RestActionBuilderV3 {
                 // Pre-feature behaviour: the body gene was unconditionally named "body"
                 name = "body"
             }
-            gene = getGene(name, obj.schema, schemaHolder, currentSchema, referenceClassDef = null, options = options, messages = messages, examples = examples)
+            gene = if (multipart != null && multipartParts.isNotEmpty()) {
+                //each part built directly, file parts with the minimal files of their type
+                createMultipartGene(name, multipart.second, multipartParts, schemaHolder, currentSchema, options, messages)
+            } else {
+                getGene(name, obj.schema, schemaHolder, currentSchema, referenceClassDef = null, options = options, messages = messages, examples = examples)
+            }
         }
 
         if (resolvedBody.required != true && gene !is OptionalGene) {
@@ -865,12 +875,6 @@ object RestActionBuilderV3 {
         }
 
         val contentTypeGene = EnumGene<String>(RestGeneSpecialNames.CONTENT_TYPE.name, bodies.keys)
-
-        val multipartParts = if (options.enableMultipartFormDataSupport) {
-            extractMultipartParts(bodies, schemaHolder, currentSchema, messages)
-        } else {
-            mapOf()
-        }
 
         val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts)
             .apply { this.description = description }
@@ -885,26 +889,31 @@ object RestActionBuilderV3 {
     }
 
     /**
-     * In multipart/form-data, each property of the schema is a part.
-     * For each one, extract whether it is a file (`format: binary`) and its declared `encoding` content type.
+     * The multipart/form-data media type of the body, with its schema ($ref resolved), if any
      */
-    private fun extractMultipartParts(
+    private fun resolveMultipartSchema(
         bodies: Map<String, MediaType>,
         schemaHolder: RestSchema,
         currentSchema: SchemaOpenAPI,
         messages: MutableList<String>
-    ): Map<String, PartMeta> {
-
-        val multipart = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value
-            ?: return mapOf()
-
-        val rawSchema = multipart.schema ?: return mapOf()
+    ): Pair<MediaType, Schema<*>>? {
+        val multipart = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value ?: return null
+        val rawSchema = multipart.schema ?: return null
         val ref = rawSchema.`$ref`
-        val schema = if (ref == null) {
-            rawSchema
-        } else {
-            SchemaUtils.getReferenceSchema(schemaHolder, currentSchema, ref, messages) ?: return mapOf()
-        }
+        val schema = if (ref == null) rawSchema
+            else SchemaUtils.getReferenceSchema(schemaHolder, currentSchema, ref, messages) ?: return null
+        return Pair(multipart, schema)
+    }
+
+    /**
+     * In multipart/form-data, each property of the schema is a part.
+     * For each one, extract whether it is a file (`format: binary`) and its declared `encoding` content type.
+     */
+    private fun extractMultipartParts(
+        multipart: MediaType,
+        schema: Schema<*>,
+        messages: MutableList<String>
+    ): Map<String, PartMeta> {
 
         val properties = schema.properties
         if (properties.isNullOrEmpty()) {
@@ -915,17 +924,54 @@ object RestActionBuilderV3 {
         return properties.entries.associate { (name, propertySchema) ->
             //both the encoding entry and its contentType are optional in OpenAPI
             val encoding = multipart.encoding?.get(name)
-            val declared = encoding?.contentType?.let { firstContentType(it) }
+            val declared = encoding?.contentType?.let { contentTypes(it) } ?: listOf()
             //for arrays, `format: binary` is on the items
             val isFile = propertySchema?.format.equals("binary", ignoreCase = true)
                     || propertySchema?.items?.format.equals("binary", ignoreCase = true)
-            name to PartMeta(isFile = isFile, contentType = declared)
+            name to PartMeta(isFile = isFile, declaredContentTypes = declared)
         }
     }
 
-    //encoding contentType can be a comma-separated list, take the first
-    private fun firstContentType(contentType: String): String? =
-        contentType.substringBefore(",").trim().takeIf { it.isNotEmpty() }
+    /**
+     * Object with one field per part. A file part always gets a minimal valid file of its `encoding` content type
+     * (any type if none is declared), which passes content checks (eg magic bytes), instead of a random string.
+     * Text types (eg CSV) and non-file parts are built as usual.
+     */
+    private fun createMultipartGene(
+        name: String,
+        schema: Schema<*>,
+        parts: Map<String, PartMeta>,
+        schemaHolder: RestSchema,
+        currentSchema: SchemaOpenAPI,
+        options: Options,
+        messages: MutableList<String>
+    ): Gene {
+        val fields = schema.properties.map { (partName, partSchema) ->
+            val files = parts[partName]?.takeIf { it.isFile }?.let { MinimalFiles.forContentTypes(it.declaredContentTypes) }
+            val gene = if (files.isNullOrEmpty()) {
+                getGene(partName, partSchema, schemaHolder, currentSchema, referenceClassDef = null, options = options, messages = messages)
+            } else {
+                //not nullable, as multipart has no null: a part is either sent or not (optional)
+                fileGene(partName, partSchema, files, options)
+            }
+            possiblyOptional(gene, schema.required?.contains(partName))
+        }
+        return ObjectGene(name, fields)
+    }
+
+    //for arrays, `format: binary` is on the items
+    private fun fileGene(name: String, schema: Schema<*>, files: List<String>, options: Options): Gene =
+        if (schema.items == null) EnumGene(name, files)
+        else ArrayGene(
+            name,
+            template = EnumGene(name, files),
+            minSize = if (options.enableConstraintHandling) schema.minItems else null,
+            maxSize = if (options.enableConstraintHandling) schema.maxItems else null
+        )
+
+    //encoding contentType can be a comma-separated list
+    private fun contentTypes(contentType: String): List<String> =
+        contentType.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun possiblyOptional(gene: Gene, required: Boolean?): Gene {
         if (required != true) {

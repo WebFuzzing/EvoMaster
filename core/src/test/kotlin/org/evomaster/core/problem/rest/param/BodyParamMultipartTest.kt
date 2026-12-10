@@ -1,6 +1,7 @@
 package org.evomaster.core.problem.rest.param
 
 import org.evomaster.core.output.OutputFormat
+import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.problem.util.HttpWsUtil
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.collection.ArrayGene
@@ -11,6 +12,7 @@ import org.evomaster.core.search.gene.utils.GeneUtils
 import org.evomaster.core.search.gene.wrapper.OptionalGene
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import java.nio.charset.StandardCharsets
 
 class BodyParamMultipartTest {
 
@@ -39,7 +41,7 @@ class BodyParamMultipartTest {
         return body(
             mapOf(
                 "title" to PartMeta(isFile = false),
-                "file" to PartMeta(isFile = true, contentType = "image/png")
+                "file" to PartMeta(isFile = true, declaredContentTypes = listOf("image/png"))
             ),
             listOf(title, file)
         )
@@ -102,7 +104,7 @@ class BodyParamMultipartTest {
     @Test
     fun testDeclaredEncodingWinsOverTheDefault() {
         val b = body(
-            mapOf("doc" to PartMeta(isFile = true, contentType = "application/pdf")),
+            mapOf("doc" to PartMeta(isFile = true, declaredContentTypes = listOf("application/pdf"))),
             listOf(str("doc", "%PDF"))
         )
         val out = render(b)
@@ -205,6 +207,7 @@ class BodyParamMultipartTest {
         assertEquals(".png", HttpWsUtil.extensionForContentType("image/png"))
         assertEquals(".jpg", HttpWsUtil.extensionForContentType("image/jpeg"))
         assertEquals(".gif", HttpWsUtil.extensionForContentType("image/gif"))
+        assertEquals(".webp", HttpWsUtil.extensionForContentType("image/webp"))
         assertEquals(".svg", HttpWsUtil.extensionForContentType("image/svg+xml"))
         assertEquals(".pdf", HttpWsUtil.extensionForContentType("application/pdf"))
         assertEquals(".csv", HttpWsUtil.extensionForContentType("text/csv"))
@@ -216,8 +219,16 @@ class BodyParamMultipartTest {
         assertEquals(".json", HttpWsUtil.extensionForContentType("application/json"))
         assertEquals(".xml", HttpWsUtil.extensionForContentType("application/xml"))
         assertEquals(".txt", HttpWsUtil.extensionForContentType("text/plain"))
+        assertEquals(".html", HttpWsUtil.extensionForContentType("text/html"))
         assertEquals(".bin", HttpWsUtil.extensionForContentType("application/octet-stream"))
         assertEquals(".bin", HttpWsUtil.extensionForContentType("something/unknown"))
+    }
+
+    @Test
+    fun testAllMinimalFilesHaveAnExtension() {
+        MinimalFiles.files.keys.forEach {
+            assertNotEquals(".bin", HttpWsUtil.extensionForContentType(it), "No extension for $it")
+        }
     }
 
 
@@ -232,7 +243,7 @@ class BodyParamMultipartTest {
     @Test
     fun testArrayPropertyBecomesOnePartPerElement() {
         val b = body(
-            mapOf("attachments" to PartMeta(isFile = true, contentType = "image/png")),
+            mapOf("attachments" to PartMeta(isFile = true, declaredContentTypes = listOf("image/png"))),
             listOf(arrayField("attachments", listOf("AAA", "BBB", "CCC")))
         )
         val out = render(b)
@@ -250,7 +261,7 @@ class BodyParamMultipartTest {
     @Test
     fun testRepeatedPartsGetDistinctFilenamesFromTheirIndex() {
         val b = body(
-            mapOf("attachments" to PartMeta(isFile = true, contentType = "application/pdf")),
+            mapOf("attachments" to PartMeta(isFile = true, declaredContentTypes = listOf("application/pdf"))),
             listOf(arrayField("attachments", listOf("A", "B")))
         )
         val out = render(b)
@@ -269,7 +280,7 @@ class BodyParamMultipartTest {
     @Test
     fun testRepeatedPartsShareTheDeclaredMetadata() {
         val b = body(
-            mapOf("docs" to PartMeta(isFile = true, contentType = "text/csv")),
+            mapOf("docs" to PartMeta(isFile = true, declaredContentTypes = listOf("text/csv"))),
             listOf(arrayField("docs", listOf("A", "B")))
         )
         val out = render(b)
@@ -328,5 +339,65 @@ class BodyParamMultipartTest {
         //collision check looks into each element
         assertEquals("${BodyParam.DEFAULT_BOUNDARY}2", b.multipartBoundary())
         assertTrue(render(b).startsWith("--${BodyParam.DEFAULT_BOUNDARY}2$CRLF"))
+    }
+
+    //as built for a file part with a declared content type
+    private fun fileWithMinimalFile(name: String, contentType: String): Gene =
+        EnumGene(name, listOf(MinimalFiles.files[contentType]!!))
+
+    private fun bytes(b: BodyParam) = render(b).toByteArray(StandardCharsets.ISO_8859_1)
+
+    private fun containsBytes(all: ByteArray, sub: ByteArray) =
+        (0..all.size - sub.size).any { i -> sub.indices.all { all[i + it] == sub[it] } }
+
+    @Test
+    fun testSelectedMinimalFileSetsFilenameAndContentType() {
+        //no encoding declared, so without the minimal file it would be file.bin
+        val b = body(mapOf("file" to PartMeta(isFile = true)), listOf(fileWithMinimalFile("file", MinimalFiles.JPEG)))
+        val out = render(b)
+
+        assertTrue(out.contains("filename=\"file.jpg\""), out)
+        assertTrue(out.contains("Content-Type: image/jpeg"), out)
+    }
+
+    @Test
+    fun testOfficeTypesKeepTheirDeclaredTypeAndExtension() {
+        val office = "application/vnd.openxmlformats-officedocument"
+        mapOf(
+            ".xlsx" to "$office.spreadsheetml.sheet",
+            ".docx" to "$office.wordprocessingml.document",
+            ".pptx" to "$office.presentationml.presentation"
+        ).forEach { (extension, type) ->
+            //not the first declared type, and the file is the minimal ZIP
+            val meta = PartMeta(isFile = true, declaredContentTypes = listOf("image/png", type))
+            val out = render(body(mapOf("file" to meta), listOf(fileWithMinimalFile("file", MinimalFiles.ZIP))))
+
+            assertTrue(out.contains("filename=\"file$extension\""), out)
+            assertTrue(out.contains("Content-Type: $type$CRLF"), out)
+        }
+    }
+
+    @Test
+    fun testBinaryFileIsSentWithItsExactBytes() {
+        val b = body(mapOf("file" to PartMeta(isFile = true, declaredContentTypes = listOf("image/png"))),
+            listOf(fileWithMinimalFile("file", MinimalFiles.PNG)))
+
+        val png = MinimalFiles.files[MinimalFiles.PNG]!!.toByteArray(StandardCharsets.ISO_8859_1)
+        assertTrue(containsBytes(bytes(b), png))
+        //UTF-8 would have turned 0x89 into C2 89
+        assertTrue(containsBytes(bytes(b), byteArrayOf(0x0A, 0x89.toByte(), 0x50, 0x4E, 0x47)))
+    }
+
+    @Test
+    fun testTextPartIsUtf8Encoded() {
+        val b = body(mapOf("title" to PartMeta(isFile = false)), listOf(str("title", "café")))
+        assertTrue(containsBytes(bytes(b), byteArrayOf(0x63, 0x61, 0x66, 0xC3.toByte(), 0xA9.toByte())))
+    }
+
+    @Test
+    fun testFileCharsAboveOneByteAreUtf8Encoded() {
+        val b = body(mapOf("file" to PartMeta(isFile = true)), listOf(str("file", "a€é")))
+        //€ does not fit in a byte, é does
+        assertTrue(containsBytes(bytes(b), byteArrayOf(0x61, 0xE2.toByte(), 0x82.toByte(), 0xAC.toByte(), 0xE9.toByte())))
     }
 }

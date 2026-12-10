@@ -4,12 +4,15 @@ import io.swagger.parser.OpenAPIParser
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.problem.rest.data.RestCallAction
 import org.evomaster.core.problem.rest.param.BodyParam
+import org.evomaster.core.problem.rest.param.MinimalFiles
 import org.evomaster.core.problem.rest.schema.RestSchema
 import org.evomaster.core.problem.rest.schema.SchemaLocation
 import org.evomaster.core.problem.rest.schema.SchemaOpenAPI
 import org.evomaster.core.search.action.Action
+import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.collection.ArrayGene
+import org.evomaster.core.search.gene.collection.EnumGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.gene.wrapper.OptionalGene
 import org.evomaster.core.search.gene.utils.GeneUtils
@@ -78,6 +81,22 @@ class MultipartBuilderTest {
               responses:
                 "200":
                   description: ok
+          /api/raw:
+            post:
+              requestBody:
+                required: true
+                content:
+                  multipart/form-data:
+                    schema:
+                      type: object
+                      required: [file]
+                      properties:
+                        file:
+                          type: string
+                          format: binary
+              responses:
+                "200":
+                  description: ok
         """.trimIndent()
 
     private fun buildBody(flag: Boolean, path: String = "/api/documents"): BodyParam {
@@ -109,8 +128,8 @@ class MultipartBuilderTest {
         assertFalse(body.parts["metadata"]!!.isFile)
 
         //encoding is read only for what the schema declares
-        assertEquals("image/png", body.parts["file"]!!.contentType)
-        assertNull(body.parts["title"]!!.contentType)
+        assertEquals(listOf("image/png"), body.parts["file"]!!.declaredContentTypes)
+        assertTrue(body.parts["title"]!!.declaredContentTypes.isEmpty())
     }
 
     @Test
@@ -175,11 +194,11 @@ class MultipartBuilderTest {
         assertEquals(setOf("attachments", "tags"), body.parts.keys)
 
         assertTrue(body.parts["attachments"]!!.isFile)
-        assertEquals("image/jpeg", body.parts["attachments"]!!.contentType)
+        assertEquals(listOf("image/jpeg"), body.parts["attachments"]!!.declaredContentTypes)
 
         //an array of plain strings is not a file, and nothing was declared for it
         assertFalse(body.parts["tags"]!!.isFile)
-        assertNull(body.parts["tags"]!!.contentType)
+        assertTrue(body.parts["tags"]!!.declaredContentTypes.isEmpty())
     }
 
     @Test
@@ -213,5 +232,35 @@ class MultipartBuilderTest {
         assertTrue(out.contains("filename=\"attachments_0.jpg\""), out)
         assertTrue(out.contains("filename=\"attachments_1.jpg\""), out)
         assertEquals(2, Regex("Content-Type: image/jpeg").findAll(out).count(), out)
+    }
+
+    private fun minimalFilesOf(g: Gene): List<String> =
+        g.getWrappedGene(EnumGene::class.java)?.values?.map { it.toString() } ?: listOf()
+
+    @Test
+    fun testFilePartsGetTheMinimalFilesOfTheirContentType() {
+        val obj = buildBody(flag = true).primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        val field = { n: String -> obj.fixedFields.first { it.name == n } }
+
+        assertEquals(listOf(MinimalFiles.files[MinimalFiles.PNG]), minimalFilesOf(field("file")))
+        assertTrue(minimalFilesOf(field("title")).isEmpty())
+
+        //for arrays, on the template used to create new elements
+        val albums = buildBody(flag = true, path = "/api/albums").primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        val attachments = albums.fixedFields.first { it.name == "attachments" }.getLeafGene() as ArrayGene<*>
+        assertEquals(listOf(MinimalFiles.files[MinimalFiles.JPEG]), minimalFilesOf(attachments.template))
+    }
+
+    @Test
+    fun testFlagOffAddsNoMinimalFiles() {
+        val obj = buildBody(flag = false).primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        assertTrue(obj.fixedFields.first { it.name == "file" }.getLeafGene() is StringGene)
+    }
+
+    @Test
+    fun testAllMinimalFilesWithoutDeclaredContentType() {
+        val obj = buildBody(flag = true, path = "/api/raw").primaryGene().getWrappedGene(ObjectGene::class.java)!!
+        //EnumGene sorts its values
+        assertEquals(MinimalFiles.files.values.toSet(), minimalFilesOf(obj.fixedFields.first { it.name == "file" }).toSet())
     }
 }
