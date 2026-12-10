@@ -52,7 +52,7 @@ public class SimpleLogger {
         }
     }
 
-    public static boolean isLevel(Level level){
+    public static boolean isLevelEnabled(Level level){
         return level.compareTo(threshold) >= 0;
     }
 
@@ -61,26 +61,19 @@ public class SimpleLogger {
      *  anyway due to the log level
      */
     public static boolean isDebug(){
-        return isLevel(Level.DEBUG);
+        return isLevelEnabled(Level.DEBUG);
     }
 
     public static boolean isInfo(){
-        return isLevel(Level.INFO);
+        return isLevelEnabled(Level.INFO);
     }
 
     public static boolean isWarn(){
-        return isLevel(Level.WARN);
+        return isLevelEnabled(Level.WARN);
     }
 
     public static boolean isError(){
-        return isLevel(Level.ERROR);
-    }
-
-    /**
-     * @return whether {@link #info(String)} prints, so that building an expensive message can be skipped
-     */
-    public static boolean isInfoEnabled(){
-        return Level.INFO.compareTo(threshold) >= 0;
+        return isLevelEnabled(Level.ERROR);
     }
 
     public static void debug(String message){
