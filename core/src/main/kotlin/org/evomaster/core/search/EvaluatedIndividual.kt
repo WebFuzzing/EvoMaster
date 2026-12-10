@@ -172,8 +172,15 @@ class EvaluatedIndividual<T>(
         }
     }
 
+    /**
+     * Results indexed by the local id of their source action.
+     * Avoids a linear search in [seeResult], which made [seeResults] quadratic in the
+     * number of actions (very slow for individuals with thousands of SQL insertions).
+     */
+    private val resultsById: Map<String, ActionResult> by lazy { results.associateBy { it.sourceLocalId } }
+
     fun seeResult(id: String) : ActionResult?{
-        return results.find { it.sourceLocalId == id }
+        return resultsById[id]
     }
 
     /**

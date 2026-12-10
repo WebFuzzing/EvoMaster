@@ -5,7 +5,6 @@ import org.evomaster.core.database.mongo.MongoDbAction
 import org.evomaster.core.problem.enterprise.DetectedFaultUtils
 import org.evomaster.core.problem.externalservice.httpws.HttpExternalServiceAction
 import org.evomaster.core.search.EvaluatedIndividual
-import org.evomaster.core.search.Individual
 import org.evomaster.core.search.Solution
 import org.evomaster.core.search.action.Action
 import org.evomaster.core.search.action.EnvironmentAction
@@ -34,6 +33,16 @@ abstract class ActionTestCaseNamingStrategy(
     private var shouldAddMongoSuffix = true
     private var shouldAddWireMockSuffix = true
 
+    private data class EnvironmentUsage(val sql: Boolean, val mongo: Boolean, val wireMock: Boolean)
+
+    /*
+     * Per-individual caches. Computing these requires traversing all the actions of an individual, which is
+     * expensive for individuals with thousands of actions (e.g., SQL insertions). As the same individual can be
+     * named several times (initial naming + ambiguity resolution), we compute them only once.
+     */
+    private val environmentUsageCache = mutableMapOf<EvaluatedIndividual<*>, EnvironmentUsage>()
+    private val detectedFaultsCache = mutableMapOf<EvaluatedIndividual<*>, Set<FaultCategory>>()
+
     /**
      * We do not add the UsingMongo/Sql/WireMock suffixes if:
      * - All tests in the suite share the same environment action.
@@ -48,20 +57,30 @@ abstract class ActionTestCaseNamingStrategy(
     init {
         val individuals = solution.individuals
         if (testCasesSize > 2) {
-            shouldAddSqlSuffix = shouldAddEnvironmentAction(::hasSqlAction, individuals)
-            shouldAddMongoSuffix = shouldAddEnvironmentAction(::hasMongoAction, individuals)
-            shouldAddWireMockSuffix = shouldAddWireMock(individuals)
+            val usages = individuals.map { environmentUsage(it) }
+            shouldAddSqlSuffix = shouldAddEnvironmentSuffix(usages.count { it.sql })
+            shouldAddMongoSuffix = shouldAddEnvironmentSuffix(usages.count { it.mongo })
+            shouldAddWireMockSuffix = shouldAddEnvironmentSuffix(usages.count { it.wireMock })
         }
     }
 
-    private fun shouldAddEnvironmentAction(environmentFunction: (List<EnvironmentAction>) -> Boolean, individuals: MutableList<out EvaluatedIndividual<out Individual>>): Boolean {
-        val indsWithEnvironmentAction = individuals.count { environmentFunction(it.individual.seeInitializingActions()) }
+    private fun shouldAddEnvironmentSuffix(indsWithEnvironmentAction: Int): Boolean {
         return indsWithEnvironmentAction != testCasesSize && (testCasesSize < 10 || indsWithEnvironmentAction < (testCasesSize/2))
     }
 
-    private fun shouldAddWireMock(individuals: MutableList<out EvaluatedIndividual<out Individual>>): Boolean {
-        val indsWithWireMock = individuals.count { usesWireMock(it.individual.seeAllActions()) }
-        return indsWithWireMock != testCasesSize && (testCasesSize < 10 || indsWithWireMock < (testCasesSize/2))
+    private fun environmentUsage(individual: EvaluatedIndividual<*>): EnvironmentUsage {
+        return environmentUsageCache.getOrPut(individual) {
+            val initializingActions = individual.individual.seeInitializingActions()
+            EnvironmentUsage(
+                hasSqlAction(initializingActions),
+                hasMongoAction(initializingActions),
+                usesWireMock(individual.individual.seeAllActions())
+            )
+        }
+    }
+
+    private fun detectedFaultCategories(individual: EvaluatedIndividual<*>): Set<FaultCategory> {
+        return detectedFaultsCache.getOrPut(individual) { DetectedFaultUtils.getDetectedFaultCategories(individual) }
     }
 
     protected fun formatName(nameTokens: List<String>): String {
@@ -82,7 +101,7 @@ abstract class ActionTestCaseNamingStrategy(
     }
 
     protected fun addResult(individual: EvaluatedIndividual<*>, nameTokens: MutableList<String>, remainingNameChars: Int) {
-        val detectedFaults = DetectedFaultUtils.getDetectedFaultCategories(individual)
+        val detectedFaults = detectedFaultCategories(individual)
         val newRemainingNameChars = if (detectedFaults.isNotEmpty()) {
             addNameTokenIfAllowed(nameTokens, fault(detectedFaults), remainingNameChars)
         } else {
@@ -113,13 +132,12 @@ abstract class ActionTestCaseNamingStrategy(
     }
 
     private fun addEnvironmentActions(individual: EvaluatedIndividual<*>, nameTokens: MutableList<String>, remainingNameChars: Int) {
-        val initializingActions = individual.individual.seeInitializingActions()
-        val allActions = individual.individual.seeAllActions()
+        val usage = environmentUsage(individual)
 
         val initActionNames = mutableListOf<String>()
-        if (shouldAddSqlSuffix && hasSqlAction(initializingActions)) initActionNames.add(sql)
-        if (shouldAddMongoSuffix && hasMongoAction(initializingActions)) initActionNames.add(mongo)
-        if (shouldAddWireMockSuffix && usesWireMock(allActions)) initActionNames.add(wiremock)
+        if (shouldAddSqlSuffix && usage.sql) initActionNames.add(sql)
+        if (shouldAddMongoSuffix && usage.mongo) initActionNames.add(mongo)
+        if (shouldAddWireMockSuffix && usage.wireMock) initActionNames.add(wiremock)
 
         if (initActionNames.isNotEmpty()) {
             initActionNames.add(0, using)
