@@ -4,15 +4,22 @@ import org.evomaster.client.java.controller.api.dto.database.execution.DynamoDbF
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbAttributeValueDto
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbKeyScalarTypeDto
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbValueTypeDto
+import org.evomaster.client.java.instrumentation.shared.DynamoDbAttributeFormat
 import org.evomaster.core.search.gene.BooleanGene
 import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.search.gene.ObjectGene
+import org.evomaster.core.search.gene.UUIDGene
 import org.evomaster.core.search.gene.collection.ArrayGene
 import org.evomaster.core.search.gene.collection.HeterogeneousListGene
 import org.evomaster.core.search.gene.collection.ProtectedUniqueArrayGene
+import org.evomaster.core.search.gene.datetime.DateGene
+import org.evomaster.core.search.gene.datetime.DateTimeGene
+import org.evomaster.core.search.gene.datetime.FormatForDatesAndTimes
+import org.evomaster.core.search.gene.datetime.TimeGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
 import org.evomaster.core.search.gene.placeholder.ImmutableDataHolderGene
 import org.evomaster.core.search.gene.string.StringGene
+import org.evomaster.core.search.gene.utils.GeneBuilderUtils
 import org.evomaster.core.search.gene.wrapper.ChoiceGene
 import org.evomaster.core.search.service.Randomness
 import java.math.BigDecimal
@@ -20,6 +27,9 @@ import java.util.TreeSet
 
 /** Builds evolvable DynamoDB insertion actions from failed equality reads. */
 object DynamoDbInsertBuilder {
+
+    /** Maximum number of significant digits supported by DynamoDB's Number (`N`) data type. */
+    private const val DYNAMODB_MAX_NUMBER_PRECISION = 38
 
     /**
      * Builds unique, supported DynamoDB insertion actions from failed equality reads.
@@ -51,22 +61,36 @@ object DynamoDbInsertBuilder {
         randomness: Randomness
     ): List<DynamoDbAction> = buildInsertActions(failedQueries, emptySet(), randomness)
 
-    /** Converts one failed read into an insertion action, or returns null when it is incomplete. */
+    /**
+     * Converts one failed read into an insertion action, or returns null when it is incomplete.
+     */
     private fun toActionOrNull(query: DynamoDbFailedQuery, randomness: Randomness): DynamoDbAction? {
         val tableName = query.tableName
         val queryAttributes = query.attributes
         if (tableName.isNullOrBlank() || queryAttributes.isNullOrEmpty()) return null
 
+        val formats = query.attributeFormats
         val attributes = queryAttributes.map { attribute ->
-            toAttributeOrNull(attribute) ?: return null
+            toAttributeOrNull(attribute, formats) ?: return null
         }
 
         val missingKeys = (query.missingPrimaryKeyAttributes ?: emptyMap()).map { (name, type) ->
             if (name.isNullOrBlank() || attributes.any { it.attributeName == name }) return null
+            val format = DynamoDbAttributeFormat.fromValue(formats?.get(name))
             val gene = when (type) {
-                DynamoDbKeyScalarTypeDto.STRING -> StringGene(name, minLength = 1)
-                // Seed whole numbers within DynamoDB's 38-digit precision limit.
-                DynamoDbKeyScalarTypeDto.NUMBER -> BigDecimalGene(name, floatingPointMode = false, precision = 38, scale = 0)
+                DynamoDbKeyScalarTypeDto.STRING -> when (format) {
+                    DynamoDbAttributeFormat.DATE_TIME -> DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.RFC3339)
+                    DynamoDbAttributeFormat.LOCAL_DATE_TIME -> DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.ISO_LOCAL)
+                    DynamoDbAttributeFormat.DATE -> DateGene(name, onlyValidDates = true)
+                    DynamoDbAttributeFormat.LOCAL_TIME -> TimeGene(name, onlyValidTimes = true)
+                    DynamoDbAttributeFormat.UUID -> UUIDGene(name)
+                    else -> if (GeneBuilderUtils.isInstant(query.primaryKeyValueExamples?.get(name))) {
+                        DateTimeGene(name, onlyValid = true, format = FormatForDatesAndTimes.RFC3339)
+                    } else {
+                        StringGene(name, minLength = 1)
+                    }
+                }
+                DynamoDbKeyScalarTypeDto.NUMBER -> buildNumberGene(name, initialValue = null, format = format, defaultWholeNumber = true)
                 else -> return null
             }
             DynamoDbAttributeGene(name, DynamoDbValueType.fromKeyScalarDto(type), gene)
@@ -77,7 +101,10 @@ object DynamoDbInsertBuilder {
     }
 
     /** Converts a supported scalar, set, or composite DynamoDB attribute into its evolvable representation. */
-    private fun toAttributeOrNull(attribute: DynamoDbAttributeValueDto): DynamoDbAttributeGene? {
+    private fun toAttributeOrNull(
+        attribute: DynamoDbAttributeValueDto,
+        formats: Map<String, String>?
+    ): DynamoDbAttributeGene? {
         val attrName = attribute.attributeName
         if (attrName.isNullOrBlank()) return null
         val dtoType = attribute.type ?: return null
@@ -96,10 +123,11 @@ object DynamoDbInsertBuilder {
             return DynamoDbAttributeGene(attrName, type, gene)
         }
         val value = attribute.value ?: return null
+        val format = DynamoDbAttributeFormat.fromValue(formats?.get(attrName))
         val gene = when (type) {
-            DynamoDbValueType.STRING -> StringGene(attrName, value)
+            DynamoDbValueType.STRING -> buildStringOrFormattedGene(attrName, value, format)
             DynamoDbValueType.NUMBER -> value.toBigDecimalOrNull()?.let {
-                BigDecimalGene(attrName, it)
+                buildNumberGene(attrName, initialValue = it, format = format, defaultWholeNumber = false)
             } ?: return null
             DynamoDbValueType.BOOLEAN -> BooleanGene(attrName, value.toBoolean())
             else -> return null
@@ -202,5 +230,71 @@ object DynamoDbInsertBuilder {
         }
 
         return build(name, dto)
+    }
+
+    /**
+     * Builds a formatted gene or fallback [StringGene] for a DynamoDB string attribute.
+     * Unparseable or unrepresentable seed values retain [StringGene] so the seeded predicate value is preserved.
+     */
+    private fun buildStringOrFormattedGene(name: String, value: String, format: DynamoDbAttributeFormat?): Gene =
+        when (format) {
+            DynamoDbAttributeFormat.DATE_TIME -> GeneBuilderUtils.buildRfc3339DateTimeGeneOrNull(name, value)
+            DynamoDbAttributeFormat.LOCAL_DATE_TIME -> GeneBuilderUtils.buildIsoLocalDateTimeGeneOrNull(name, value)
+            DynamoDbAttributeFormat.DATE -> GeneBuilderUtils.buildDateGeneOrNull(name, value)
+            DynamoDbAttributeFormat.LOCAL_TIME -> GeneBuilderUtils.buildTimeGeneOrNull(name, value)
+            DynamoDbAttributeFormat.UUID -> GeneBuilderUtils.buildUuidGeneOrNull(name, value)
+            else -> if (GeneBuilderUtils.isInstant(value)) {
+                GeneBuilderUtils.buildRfc3339DateTimeGeneOrNull(name, value)
+            } else {
+                null
+            }
+        } ?: StringGene(name, value)
+
+    private fun buildNumberGene(
+        name: String,
+        initialValue: BigDecimal?,
+        format: DynamoDbAttributeFormat?,
+        defaultWholeNumber: Boolean
+    ): BigDecimalGene {
+        val bounds = integerBoundsForFormat(format)
+        if (bounds != null && (initialValue == null || initialValue.stripTrailingZeros().scale() <= 0)) {
+            val (minBound, maxBound) = bounds
+            val fitsBounds = initialValue == null ||
+                ((minBound == null || initialValue >= minBound) && (maxBound == null || initialValue <= maxBound))
+            val effectiveMin = if (fitsBounds) minBound else null
+            val effectiveMax = if (fitsBounds) maxBound else null
+            return BigDecimalGene(
+                name = name,
+                value = initialValue,
+                min = effectiveMin,
+                max = effectiveMax,
+                floatingPointMode = false,
+                precision = DYNAMODB_MAX_NUMBER_PRECISION,
+                scale = 0
+            )
+        }
+        return if (defaultWholeNumber) {
+            BigDecimalGene(
+                name = name,
+                value = initialValue,
+                floatingPointMode = false,
+                precision = DYNAMODB_MAX_NUMBER_PRECISION,
+                scale = 0
+            )
+        } else {
+            BigDecimalGene(name, initialValue)
+        }
+    }
+
+    /**
+     * Returns `(min, max)` bounds for integer attribute formats, or `null` when unknown/unbounded.
+     */
+    private fun integerBoundsForFormat(format: DynamoDbAttributeFormat?): Pair<BigDecimal?, BigDecimal?>? = when (format) {
+        DynamoDbAttributeFormat.INT8 -> BigDecimal.valueOf(Byte.MIN_VALUE.toLong()) to BigDecimal.valueOf(Byte.MAX_VALUE.toLong())
+        DynamoDbAttributeFormat.INT16 -> BigDecimal.valueOf(Short.MIN_VALUE.toLong()) to BigDecimal.valueOf(Short.MAX_VALUE.toLong())
+        DynamoDbAttributeFormat.INT32 -> BigDecimal.valueOf(Int.MIN_VALUE.toLong()) to BigDecimal.valueOf(Int.MAX_VALUE.toLong())
+        DynamoDbAttributeFormat.INT64 -> BigDecimal.valueOf(Long.MIN_VALUE) to BigDecimal.valueOf(Long.MAX_VALUE)
+        DynamoDbAttributeFormat.INTEGER -> null to null
+        else -> null
     }
 }
