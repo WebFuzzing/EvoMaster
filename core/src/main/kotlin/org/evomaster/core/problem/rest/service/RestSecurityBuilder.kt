@@ -3,6 +3,7 @@ package org.evomaster.core.problem.rest.service
 import com.google.inject.Inject
 import com.webfuzzing.commons.faults.DefinedFaultCategory
 import org.evomaster.core.EMConfig
+import org.evomaster.core.Lazy
 import org.evomaster.core.StartService
 import javax.annotation.PostConstruct
 
@@ -1313,6 +1314,8 @@ class RestSecurityBuilder : TimeBoxedPhase {
 
                 copy.modifySampleType(SampleType.SECURITY)
                 copy.ensureFlattenedStructure()
+                Lazy.assert { copy.verifyValidity(); true }
+
 
                 try {
                     val evaluatedIndividual = fitness.computeWholeAchievedCoverageForPostProcessing(copy)

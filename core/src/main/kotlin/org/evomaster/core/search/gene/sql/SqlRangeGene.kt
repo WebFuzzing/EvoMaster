@@ -67,10 +67,6 @@ class SqlRangeGene<T>(
         assert(left <= right)
     }
 
-    override fun mutationCheck(): Boolean {
-        return isLocallyValid()
-    }
-
     override fun repair() {
         repairGeneIfNeeded()
     }
