@@ -7,6 +7,7 @@ import org.evomaster.core.EMConfig
 import org.evomaster.core.Lazy
 import org.evomaster.core.database.cassandra.CassandraDbAction
 import org.evomaster.core.database.cassandra.CassandraInsertBuilder
+import org.evomaster.core.database.dynamodb.DynamoDbAction
 import org.evomaster.core.database.dynamodb.DynamoDbInsertBuilder
 import org.evomaster.core.database.mongo.MongoDbAction
 import org.evomaster.core.database.neo4j.Neo4jDbAction
@@ -653,13 +654,22 @@ abstract class ApiWsStructureMutator : StructureMutator() {
         failedQueries: List<DynamoDbFailedQuery>
     ): List<EnvironmentAction> {
 
-        val addedActions = DynamoDbInsertBuilder.buildInsertActions(
+        val existingKeys = ind.dynamoDbSeedKeys.deduplicationKeys(
+            ind.seeInitializingActions().filterIsInstance<DynamoDbAction>()
+        )
+
+        val seededActions = DynamoDbInsertBuilder.buildSeededInsertActions(
             failedQueries,
+            existingKeys,
             randomness
         )
+        val addedActions = seededActions.map { it.action }
 
         if (addedActions.isNotEmpty()) {
             ind.addInitializingActions(actions = addedActions)
+            seededActions.forEach { (action, seedKey) ->
+                ind.dynamoDbSeedKeys.record(action, seedKey)
+            }
             BindingBuilder.bindDynamoDbInsertActionsToInputs(
                 addedActions,
                 ind.seeFullTreeGenes(ActionFilter.NO_INIT)

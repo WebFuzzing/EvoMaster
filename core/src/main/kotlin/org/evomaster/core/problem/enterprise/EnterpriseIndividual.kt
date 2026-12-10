@@ -4,6 +4,7 @@ import org.evomaster.core.Lazy
 import org.evomaster.core.database.cassandra.CassandraDbAction
 import org.evomaster.core.database.neo4j.Neo4jDbAction
 import org.evomaster.core.database.dynamodb.DynamoDbAction
+import org.evomaster.core.database.dynamodb.DynamoDbSeedKeyTracker
 import org.evomaster.core.database.mongo.MongoDbAction
 import org.evomaster.core.database.redis.RedisDbAction
 import org.evomaster.core.database.sql.SqlAction
@@ -211,6 +212,15 @@ abstract class EnterpriseIndividual(
                 .flatMap { (it as ActionComponent).flatten() }
                 .map { it as SqlAction }
         }
+
+    internal val dynamoDbSeedKeys = DynamoDbSeedKeyTracker()
+
+    override fun postCopy(original: StructuralElement) {
+        super.postCopy(original)
+        if (original is EnterpriseIndividual) {
+            dynamoDbSeedKeys.copyFrom(original.dynamoDbSeedKeys, original.seeDynamoDbActions())
+        }
+    }
 
 
     /**
