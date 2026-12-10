@@ -9,8 +9,6 @@ import org.evomaster.core.BaseModule
 import org.evomaster.core.EMConfig
 import org.evomaster.core.TestUtils
 import org.evomaster.core.database.dynamodb.DynamoDbAction
-import org.evomaster.core.database.dynamodb.DynamoDbAttributeGene
-import org.evomaster.core.database.dynamodb.DynamoDbValueType
 import org.evomaster.core.problem.enterprise.SampleType
 import org.evomaster.core.problem.rest.data.RestIndividual
 import org.evomaster.core.problem.rest.resource.RestResourceCalls
@@ -71,11 +69,11 @@ class MinimizerDynamoDbPruningTest {
 
         val requiredDdb = DynamoDbAction(
             "RequiredTable",
-            listOf(DynamoDbAttributeGene("id", DynamoDbValueType.STRING, StringGene("id", "req")))
+            listOf(StringGene("id", "req"))
         )
         val redundantDdb = DynamoDbAction(
             "UnusedTable",
-            listOf(DynamoDbAttributeGene("id", DynamoDbValueType.STRING, StringGene("id", "unused")))
+            listOf(StringGene("id", "unused"))
         )
         val restCall = RestResourceCalls(
             actions = listOf(TestUtils.generateFakeQueryRestAction("1", "/items")),
@@ -111,7 +109,7 @@ class MinimizerDynamoDbPruningTest {
 
         val requiredDdb = DynamoDbAction(
             "RequiredTable",
-            listOf(DynamoDbAttributeGene("id", DynamoDbValueType.STRING, StringGene("id", "req")))
+            listOf(StringGene("id", "req"))
         )
         val restCall = RestResourceCalls(
             actions = listOf(TestUtils.generateFakeQueryRestAction("1", "/items")),

@@ -144,11 +144,10 @@ object BindingBuilder {
             .groupBy { it.value }
 
         actions.forEach { action ->
-            action.attributes.forEach { attribute ->
-                val inserted = attribute.gene as? StringGene ?: return@forEach
+            action.seeTopGenes().filterIsInstance<StringGene>().forEach { inserted ->
                 val candidates = stringsByValue[inserted.value].orEmpty()
                 val matchingName = candidates.filter {
-                    StringUtils.normalizeName(it.name) == StringUtils.normalizeName(attribute.attributeName)
+                    StringUtils.normalizeName(it.name) == StringUtils.normalizeName(inserted.name)
                 }
                 val sources = matchingName.ifEmpty { candidates.takeIf { it.size == 1 }.orEmpty() }
                 sources.forEach { input ->
@@ -184,7 +183,7 @@ object BindingBuilder {
      * @return possible a list of pair genes which might be bounded with each other.
      *      Note that for each pair, the value of first is bound based on the value of second
      * @param target bind [target] based on other params, i.e., [params]
-     * @param targetPath is the path of [target]
+     * @param targetPath is the path of the rest action
      * @param sourcePath of the [params]
      * @param params are used to bind with [target]
      */
