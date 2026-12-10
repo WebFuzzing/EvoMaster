@@ -524,14 +524,17 @@ object GeneSamplerForTests {
         return if (isFixed) {
             HeterogeneousListGene("rand HeterogeneousListGene ${rand.nextInt()}", elements)
         } else {
-            val template = samplePrintableTemplate(selection, rand)
+            val templateCount = rand.nextInt(1, 3)
+            val templates = List(templateCount) {
+                samplePrintableTemplate(selection, rand)
+            }
             val minSize = rand.choose(listOf(null, count))
             val maxSize = rand.choose(listOf(null, count + rand.nextInt(1, 3)))
             HeterogeneousListGene(
                 name = "rand HeterogeneousListGene ${rand.nextInt()}",
                 elements = elements,
                 isFixed = false,
-                template = template,
+                templates = templates,
                 minSize = minSize,
                 maxSize = maxSize
             )
