@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.evomaster.client.java.controller.dynamodb.DynamoDbComparisonType;
+import org.evomaster.client.java.controller.dynamodb.DynamoDbItem;
 import org.evomaster.client.java.distance.heuristics.Truthness;
 import org.evomaster.client.java.distance.heuristics.TruthnessUtils;
 import org.evomaster.client.java.sql.internal.TaintHandler;
@@ -76,8 +77,8 @@ public class DynamoDbHeuristicsCalculatorUnitTest {
                 parameterTypes, "Uruguay", "Argentina", DynamoDbComparisonType.GREATER_THAN);
         Truthness greaterThanEquals = this.invokePrivate(taintedCalculator, "unscaledStringComparisonTruthness",
                 parameterTypes, "Argentina", "Argentina", DynamoDbComparisonType.GREATER_THAN_EQUALS);
-        Truthness lessThan = this.invokePrivate(taintedCalculator, "unscaledStringComparisonTruthness", parameterTypes,
-                "Argentina", "Uruguay", DynamoDbComparisonType.LESS_THAN);
+        Truthness lessThan = this.invokePrivate(taintedCalculator, "unscaledStringComparisonTruthness",
+                parameterTypes, "Argentina", "Uruguay", DynamoDbComparisonType.LESS_THAN);
         Truthness lessThanEquals = this.invokePrivate(taintedCalculator, "unscaledStringComparisonTruthness",
                 parameterTypes, "Argentina", "Argentina", DynamoDbComparisonType.LESS_THAN_EQUALS);
         this.assertTruthness(TruthnessUtils.getStringEqualityTruthness("Argentina", "Australia"), equality);
@@ -141,15 +142,16 @@ public class DynamoDbHeuristicsCalculatorUnitTest {
 
     @Test
     public void testMissingPathTruthness() {
-        Class<?>[] parameterTypes = new Class<?>[] { String.class, Map.class };
+        Class<?>[] parameterTypes = new Class<?>[] { String.class, DynamoDbItem.class };
         Map<String, Object> profile = new LinkedHashMap<>();
         profile.put("country", "Argentina");
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("name", "Lionel Messi");
-        player.put("profile", profile);
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("name", "Lionel Messi");
+        playerAttributes.put("profile", profile);
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
         Truthness nullPath = this.invokePrivate(this.calculator, "missingPathTruthness", parameterTypes, null, player);
         Truthness emptyItem = this.invokePrivate(this.calculator, "missingPathTruthness", parameterTypes,
-                "profile.countri", Collections.emptyMap());
+                "profile.countri", DynamoDbItem.empty());
         Truthness closestPath = this.invokePrivate(this.calculator, "missingPathTruthness", parameterTypes,
                 "profile.countri", player);
         Assertions.assertSame(TruthnessUtils.FALSE_TRUTHNESS, nullPath);

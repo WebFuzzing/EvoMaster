@@ -1,6 +1,8 @@
 package org.evomaster.client.java.controller.internal.db.dynamodb;
 
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbKeyScalarTypeDto;
+import org.evomaster.client.java.controller.dynamodb.DynamoDbItem;
+import org.evomaster.client.java.controller.dynamodb.DynamoDbPrimaryKey;
 import org.evomaster.client.java.controller.dynamodb.ReflectionBasedDynamoDbClient;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -59,7 +61,7 @@ public class ReflectionBasedDynamoDbClientTableTest {
                 .build();
         when(client.scan(any(ScanRequest.class))).thenReturn(firstPage, secondPage);
 
-        List<Map<String, Object>> items = new ReflectionBasedDynamoDbClient(client).getItems(TABLE);
+        List<DynamoDbItem> items = new ReflectionBasedDynamoDbClient(client).getItems(TABLE);
 
         assertEquals(2, items.size());
         assertEquals("Diego Maradona", items.get(0).get("playerName"));
@@ -85,7 +87,7 @@ public class ReflectionBasedDynamoDbClientTableTest {
         when(client.scan(any(ScanRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(response));
 
-        List<Map<String, Object>> items = new ReflectionBasedDynamoDbClient(client).getItems(TABLE);
+        List<DynamoDbItem> items = new ReflectionBasedDynamoDbClient(client).getItems(TABLE);
 
         assertEquals(1, items.size());
         assertEquals("Argentina", items.get(0).get("country"));
@@ -108,7 +110,7 @@ public class ReflectionBasedDynamoDbClientTableTest {
         when(client.describeTable(any(DescribeTableRequest.class)))
                 .thenReturn(DescribeTableResponse.builder().table(table).build());
 
-        DynamoDbPrimaryKey primaryKey = new DynamoDbPrimaryKey(new ReflectionBasedDynamoDbClient(client).getPrimaryKeyAttributes(TABLE));
+        DynamoDbPrimaryKey primaryKey = new ReflectionBasedDynamoDbClient(client).getPrimaryKey(TABLE);
 
         assertEquals(2, primaryKey.getAttributes().size());
         assertEquals(DynamoDbKeyScalarTypeDto.STRING, primaryKey.getAttributes().get("country"));
@@ -133,7 +135,7 @@ public class ReflectionBasedDynamoDbClientTableTest {
         when(client.describeTable(any(DescribeTableRequest.class)))
                 .thenReturn(DescribeTableResponse.builder().table(table).build());
 
-        DynamoDbPrimaryKey primaryKey = new DynamoDbPrimaryKey(new ReflectionBasedDynamoDbClient(client).getPrimaryKeyAttributes(TABLE));
+        DynamoDbPrimaryKey primaryKey = new ReflectionBasedDynamoDbClient(client).getPrimaryKey(TABLE);
 
         assertEquals(Arrays.asList("country", "fifaId"),
                 new ArrayList<>(primaryKey.getAttributes().keySet()));
@@ -150,7 +152,7 @@ public class ReflectionBasedDynamoDbClientTableTest {
         when(client.describeTable(any(DescribeTableRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(DescribeTableResponse.builder().table(table).build()));
 
-        DynamoDbPrimaryKey primaryKey = new DynamoDbPrimaryKey(new ReflectionBasedDynamoDbClient(client).getPrimaryKeyAttributes(TABLE));
+        DynamoDbPrimaryKey primaryKey = new ReflectionBasedDynamoDbClient(client).getPrimaryKey(TABLE);
 
         assertEquals(Collections.singletonMap("country", DynamoDbKeyScalarTypeDto.STRING), primaryKey.getAttributes());
         verify(client).describeTable(any(DescribeTableRequest.class));
@@ -168,7 +170,7 @@ public class ReflectionBasedDynamoDbClientTableTest {
                 .thenReturn(DescribeTableResponse.builder().table(table).build());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> new DynamoDbPrimaryKey(new ReflectionBasedDynamoDbClient(client).getPrimaryKeyAttributes(TABLE)));
+                () -> new ReflectionBasedDynamoDbClient(client).getPrimaryKey(TABLE));
 
         assertTrue(exception.getMessage().contains("playerId"));
     }

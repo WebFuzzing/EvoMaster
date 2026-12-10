@@ -1,11 +1,11 @@
 package org.evomaster.client.java.controller.internal.db.dynamodb;
 
+import org.evomaster.client.java.controller.dynamodb.DynamoDbItem;
 import org.evomaster.client.java.controller.dynamodb.ReflectionBasedDynamoDbClient;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -13,21 +13,20 @@ import java.util.Objects;
 /**
  * Caches normalized DynamoDB table items loaded during one command evaluation batch.
  * <p>
- * The cache maintains an unmodifiable list of item maps for each table accessed in the batch.
- * Note that while the outer list and the per-item attribute maps are unmodifiable, the underlying
- * {@link Object} attribute values (for instance, nested collections, maps, or byte arrays) are not
- * guaranteed to be deeply immutable.
+ * The cache maintains an unmodifiable list of {@link DynamoDbItem} instances for each table accessed
+ * in the batch. Note that while the outer list and each item's attribute map are unmodifiable, the
+ * underlying {@link Object} attribute values (for instance, nested collections, maps, or byte arrays)
+ * are not guaranteed to be deeply immutable.
  */
 public final class DynamoDbTableItemsCache {
 
     private final Object dynamoDbClient;
 
     /**
-     * Map from DynamoDB table name ({@link String}) to the list of items scanned from that table.
-     * Each item is represented as a {@link Map} where the key is the attribute name ({@link String})
-     * and the value is the attribute value ({@link Object}).
+     * Map from DynamoDB table name ({@link String}) to the list of normalized {@link DynamoDbItem}s
+     * scanned from that table.
      */
-    private final Map<String, List<Map<String, Object>>> itemsByTable = new HashMap<>();
+    private final Map<String, List<DynamoDbItem>> itemsByTable = new HashMap<>();
 
     /**
      * Creates a cache backed by the given DynamoDB client.
@@ -43,14 +42,13 @@ public final class DynamoDbTableItemsCache {
      * Returns the cached items for a table, scanning it on the first request in this batch.
      *
      * @param tableName table to read
-     * @return unmodifiable list of normalized items for the table, where each item is represented
-     *         as an unmodifiable map of attribute name ({@link String}) to attribute value ({@link Object}).
-     *         Note that the individual attribute value {@link Object}s are not guaranteed to be
-     *         deeply immutable.
+     * @return unmodifiable list of normalized {@link DynamoDbItem}s for the table. Note that individual
+     *         nested attribute value {@link Object}s within each item are not guaranteed to be deeply
+     *         immutable.
      */
-    public List<Map<String, Object>> getItems(String tableName) {
+    public List<DynamoDbItem> getItems(String tableName) {
         String validTableName = validateTableName(tableName);
-        List<Map<String, Object>> items = itemsByTable.get(validTableName);
+        List<DynamoDbItem> items = itemsByTable.get(validTableName);
         if (items == null) {
             items = validateItems(new ReflectionBasedDynamoDbClient(dynamoDbClient).getItems(validTableName));
             itemsByTable.put(validTableName, items);
@@ -74,22 +72,17 @@ public final class DynamoDbTableItemsCache {
     }
 
     /**
-     * Copies scanned items into unmodifiable structures and checks the cache invariants.
+     * Copies scanned items into an unmodifiable list and checks the cache invariants.
      *
-     * @param items scanned table items, where each item is a {@link Map} of attribute name ({@link String})
-     *              to attribute value ({@link Object})
-     * @return unmodifiable list of unmodifiable item maps. Note that individual attribute value
-     *         {@link Object} instances within each map are not guaranteed to be deeply immutable.
+     * @param items scanned table items
+     * @return unmodifiable list of non-null {@link DynamoDbItem} instances
      */
-    private List<Map<String, Object>> validateItems(List<Map<String, Object>> items) {
+    private List<DynamoDbItem> validateItems(List<DynamoDbItem> items) {
         Objects.requireNonNull(items, "DynamoDB table items cannot be null");
-        List<Map<String, Object>> copy = new ArrayList<>(items.size());
-        for (Map<String, Object> item : items) {
+        List<DynamoDbItem> copy = new ArrayList<>(items.size());
+        for (DynamoDbItem item : items) {
             Objects.requireNonNull(item, "DynamoDB table item cannot be null");
-            for (String attributeName : item.keySet()) {
-                Objects.requireNonNull(attributeName, "DynamoDB attribute name cannot be null");
-            }
-            copy.add(Collections.unmodifiableMap(new LinkedHashMap<>(item)));
+            copy.add(item);
         }
         return Collections.unmodifiableList(copy);
     }

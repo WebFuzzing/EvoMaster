@@ -1,4 +1,4 @@
-package org.evomaster.client.java.controller.internal.db.dynamodb;
+package org.evomaster.client.java.controller.dynamodb;
 
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbKeyScalarTypeDto;
 import org.junit.jupiter.api.Test;
