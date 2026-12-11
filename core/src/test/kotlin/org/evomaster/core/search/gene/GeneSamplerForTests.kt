@@ -147,6 +147,7 @@ object GeneSamplerForTests {
             RegexGene::class -> sampleRegexGene(rand) as T
             BackReferenceRxGene::class -> sampleBackReferenceRxGene(rand) as T
             AssertionRxGene::class -> sampleAssertionRxGene(rand) as T
+            SurroundingTextRxGene::class -> sampleSurroundingTextRxGene(rand) as T
             ObjectWithAttributesGene::class -> sampleObjectGeneWithAttributes(rand) as T
 
             //SQL genes
@@ -548,6 +549,10 @@ object GeneSamplerForTests {
         val innerDisj = DisjunctionRxGene("emptyDisj", emptyList(), true, true)
         val innerGene = DisjunctionListRxGene(listOf(innerDisj))
         return AssertionRxGene(innerGene=innerGene, AssertionType.LOOKAHEAD)
+    }
+
+    fun sampleSurroundingTextRxGene(rand: Randomness): SurroundingTextRxGene {
+        return SurroundingTextRxGene("name")
     }
 
     fun sampleRegexGene(rand: Randomness): RegexGene {
