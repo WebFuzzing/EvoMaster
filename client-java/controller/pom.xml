@@ -5,12 +5,16 @@
     <parent>
         <groupId>org.evomaster</groupId>
         <artifactId>evomaster-client-java</artifactId>
-        <version>6.2.1-SNAPSHOT</version>
+        <version>6.3.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>evomaster-client-java-controller</artifactId>
     <packaging>jar</packaging>
     <name>${project.groupId}:${project.artifactId}</name>
+
+    <properties>
+        <antlr.version>4.13.2</antlr.version>
+    </properties>
 
     <dependencies>
         <!--
@@ -140,11 +144,12 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- Needed for DynamoDb parsing, fixing version to latest one compatible with Java 8, don't upgrade to 4.10 -->
+        <!-- Needed for DynamoDb/CQL/Cypher parsing. Must match antlr.version above.
+             4.10+ is required by the caseInsensitive lexer option used in CqlLexer.g4. -->
         <dependency>
             <groupId>org.antlr</groupId>
             <artifactId>antlr4-runtime</artifactId>
-            <version>4.9.3</version>
+            <version>4.13.2</version>
         </dependency>
 
         <dependency>
@@ -160,6 +165,11 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.opensearch.client</groupId>
+            <artifactId>opensearch-java</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.jetbrains</groupId>

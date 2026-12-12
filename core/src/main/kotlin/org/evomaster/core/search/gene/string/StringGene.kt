@@ -135,6 +135,8 @@ class StringGene(
 
 
     override fun checkForGloballyValid() : Boolean{
+        //TODO should we check for unique tainted values here? Likely yes, but need to check side-effects
+
         return value.length <= actualMaxLength()
     }
 
@@ -646,12 +648,15 @@ class StringGene(
         }
 
         if (toAddSpecs.any { it.stringSpecialization == StringSpecialization.CONSTANT_IGNORE_CASE }) {
-            toAddGenes.add(RegexHandler.createGeneForJVM(
+            val regexGene = RegexHandler.attemptToCreateGeneForJVM(
                 toAddSpecs.filter { it.stringSpecialization == StringSpecialization.CONSTANT_IGNORE_CASE }
                     .map { "^(${RegexUtils.ignoreCaseRegex(it.value)})$" }
                     .joinToString("|")
-            ))
-            log.trace("CONSTANT_IGNORE_CASE, added specification size: {}", toAddGenes.size)
+            )
+            if (regexGene != null) {
+                toAddGenes.add(regexGene)
+                log.trace("CONSTANT_IGNORE_CASE, added specification size: {}", toAddGenes.size)
+            }
         }
 
 
@@ -821,15 +826,12 @@ class StringGene(
                     }
                     //.joinToString("|")
                     .forEach {(regex, externalFlags) ->
-                      try {
-                              toAddGenes.add(RegexHandler.createGeneForJVM(regex, externalFlags))
-                              log.trace("Regex, added specification for: {}", regex)
-                          } catch (e: Exception) {
-                              LoggingUtil.uniqueWarn(log, "Failed to handle regex: $regex")
-                          } catch (e: java.lang.StackOverflowError){
-                              LoggingUtil.uniqueWarn(log, "Failed to handle regex, as it gives a stack overflow error: $regex")
-                          }
-                      }
+                        val regexGene = RegexHandler.attemptToCreateGeneForJVM(regex, externalFlags)
+                        if (regexGene != null) {
+                            toAddGenes.add(regexGene)
+                            log.trace("Regex, added specification for: {}", regex)
+                        }
+                    }
 
 //            try {
 //                toAddGenes.add(RegexHandler.createGeneForJVM(regex))
@@ -1090,18 +1092,6 @@ class StringGene(
         //there are a lot of edge cases here...
         throw IllegalStateException("String genes should not be evolved directly, but via mutation")
     }
-
-    /**
-     * if its parent is ArrayGene, it cannot have the same taint input value with any other elements in this ArrayGene
-     */
-    override fun mutationCheck(): Boolean {
-        val arrayGeneParent = getFirstParent { it is ArrayGene<*> } ?: return true
-        if (arrayGeneParent.getViewOfChildren().size == 1) return true
-
-        val otherelements  = arrayGeneParent.getViewOfChildren().filter { it is Gene && !it.flatView().contains(this) }
-        return otherelements.none { it is Gene && it.flatView().any { g-> g is StringGene && g.getPossiblyTaintedValue().equals(getPossiblyTaintedValue(), ignoreCase = true) } }
-    }
-
 
     override fun unsafeSetFromStringValue(value: String): Boolean {
 

@@ -67,7 +67,7 @@ class TimeGene(
     }
 
     override fun checkForLocallyValidIgnoringChildren() : Boolean{
-        return true
+        return !onlyValidTimes || isValidTime()
     }
 
     /*
@@ -251,10 +251,6 @@ class TimeGene(
         additionalGeneMutationInfo: AdditionalGeneMutationInfo?
     ): Boolean {
         return false
-    }
-
-    override fun mutationCheck(): Boolean {
-        return !onlyValidTimes || isValidTime()
     }
 
     override fun unsafeSetFromStringValue(value: String): Boolean {

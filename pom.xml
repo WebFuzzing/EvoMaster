@@ -9,7 +9,7 @@
         To change version in all modules, use:
         mvn versions:set -DnewVersion=a.b.c
      -->
-    <version>6.2.1-SNAPSHOT</version>
+    <version>6.3.1-SNAPSHOT</version>
 
     <inceptionYear>2016</inceptionYear>
     <name>EvoMaster</name>
@@ -324,6 +324,10 @@
         <asm.version>9.9</asm.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <kafka-clients.version>3.7.2</kafka-clients.version>
+        <!--
+            Only for tests. The version that Spring Boot 2.5.4 manages: 3.x needs Spring 6 and JDK 17.
+        -->
+        <spring-kafka.version>2.7.6</spring-kafka.version>
         <testcontainers.mockerserver.version>1.17.2</testcontainers.mockerserver.version>
 <!--        <selenium.version>4.31.0</selenium.version>-->
         <!--  TODO 4.11 latest version supporting JDK 8. now on 11. update once update EM-->

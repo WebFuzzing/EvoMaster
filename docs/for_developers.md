@@ -356,7 +356,7 @@ Current usage:
 - `Backlog-*`: different backlogs, divided by topic.
 
 
-### WORKING WITH BRANCHES
+### WORKING WITH BRANCHES AND PRs IN Git
 
 The `master` branch of _EvoMaster_ is protected. 
 You cannot push to it.
@@ -367,7 +367,12 @@ A feature does not need to be fully completed before making a PR, as long as all
 Currently, there is no enforced standard or convention on how to name branches.
 Just choose something reasonable.
 
-When a PR is ready, you need on GitHub Actions to ask for a _review_ by the architect of _EvoMaster_ (or your direct supervisor if you are a student, see [notes for students](./for_msc_bsc_students.md)).
+When creating a new PR, it must be in `Draft` mode. 
+Draft PRs have cheaper CI settings.
+Note that no CI is run outside a PR, unless in the master branch.
+
+When a PR is ready, remove the draft tag, and see if full CI finds any new issue.
+If CI is green, then you need on GitHub Actions to ask for a _review_ by the architect of _EvoMaster_ (or your direct supervisor if you are a student, see [notes for students](./for_msc_bsc_students.md)).
 
 When making PRs, please remember that _small is beautiful_. If you can divide your work in small separated units that can be reviewed separately, that would be better than a 10k-50k LOCs single PR...
 
@@ -375,7 +380,7 @@ While working on branch, make as many _commits_ as you see fit.
 However, remember that each commit should have some brief message to explain what is the commit about. 
 
 Although you are allowed to make as many commits as you see fit, please be mindful of making _push_(es).
-Each Git push trigger a new CI run.
+Each Git push trigger a new CI run on PRs.
 Those are computationally __expensive__, taking several hours.
 Even if the build is parallelized, there are limits on how many jobs can be run in parallel on GA. 
 When a work is finished, you need to push it. 
@@ -386,8 +391,13 @@ At times, you might make a push and then, after a moment, realize you forgot som
 This is fine. 
 However, have a look at [GitHub Actions page](https://github.com/WebFuzzing/EvoMaster/actions/) to see if there are other jobs waiting (and not running) in the queue. 
 If so, to avoid delays to other people working on _EvoMaster_, you can manually stop the outdated jobs your push started and that are no longer needed.  
+Note: currently we have a mechanism to automatically detect those cases, and automatically stop previous build. 
+Still, something to keep in mind, in case automated stop does not work and there are many jobs in the queue.
 
-
+Regarding Stacked-PRs, those are VERY expensive. 
+A merged PR would trigger a rebase of all PRs in the stack, which, by default, would trigger CI for all of them. 
+This is a huge problem. 
+As result, now we only run CI for the bottom and top of the stack. 
 
 ### MAKING A NEW RELEASE
 Only the project manager should make a new release, as it requires a password.
