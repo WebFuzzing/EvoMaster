@@ -11,6 +11,7 @@ import org.evomaster.core.problem.rest.data.RestIndividual
 import org.evomaster.core.problem.rest.oracle.RestSecurityOracle
 import org.evomaster.core.problem.rest.service.AIResponseClassifier
 import org.evomaster.core.problem.rest.service.ArazzoWorkflowsService
+import org.evomaster.core.problem.rest.service.BodyContentTypeService
 import org.evomaster.core.problem.rest.service.CallGraphService
 import org.evomaster.core.problem.rest.service.HttpSemanticsService
 import org.evomaster.core.problem.rest.service.RestIndividualBuilder
@@ -77,6 +78,9 @@ open class RestBaseModule : EnterpriseModule() {
             .asEagerSingleton()
 
         bind(ArazzoWorkflowsService::class.java)
+            .asEagerSingleton()
+
+        bind(BodyContentTypeService::class.java)
             .asEagerSingleton()
 
         //TODO move upwards once fixed its dependencies to REST

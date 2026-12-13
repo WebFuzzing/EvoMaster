@@ -19,6 +19,8 @@ object HttpWsUtil {
     fun isContentTypeMultipartForm(contentType: String) = contentType.contains("multipart/form-data", ignoreCase = true)
 
     const val CONTENT_TYPE_JSON = "application/json"
+    const val CONTENT_TYPE_FORM = "application/x-www-form-urlencoded"
+    const val CONTENT_TYPE_MULTIPART = "multipart/form-data"
     const val CONTENT_TYPE_OCTET_STREAM = "application/octet-stream"
     const val CONTENT_TYPE_PDF = "application/pdf"
     const val CONTENT_TYPE_TEXT_PLAIN = "text/plain"

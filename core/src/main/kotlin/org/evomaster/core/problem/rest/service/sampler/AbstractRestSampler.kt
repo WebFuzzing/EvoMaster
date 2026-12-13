@@ -37,6 +37,7 @@ import org.evomaster.core.problem.rest.seeding.Parser
 import org.evomaster.core.problem.rest.seeding.postman.PostmanParser
 import org.evomaster.core.problem.rest.service.AIResponseClassifier
 import org.evomaster.core.problem.rest.service.ArazzoWorkflowsService
+import org.evomaster.core.problem.rest.service.BodyContentTypeService
 import org.evomaster.core.problem.rest.service.RestIndividualBuilder
 import org.evomaster.core.remote.SutProblemException
 import org.evomaster.core.remote.service.RemoteController
@@ -85,6 +86,9 @@ abstract class AbstractRestSampler : HttpWsSampler<RestIndividual>() {
 
     @Inject
     protected lateinit var arazzoWorkflowsService: ArazzoWorkflowsService
+
+    @Inject
+    protected lateinit var bodyContentTypeService: BodyContentTypeService
 
     protected val adHocInitialIndividuals: MutableList<RestIndividual> = mutableListOf()
 
@@ -204,6 +208,11 @@ abstract class AbstractRestSampler : HttpWsSampler<RestIndividual>() {
      * This is the fallback used by [sampleAtRandom] when Arazzo is not active.
      */
     protected abstract fun sampleAtRandomFromOpenApiSchema(): RestIndividual
+
+    override fun samplePostProcessing(ind: RestIndividual) {
+        super.samplePostProcessing(ind)
+        ind.seeMainExecutableActions().forEach { bodyContentTypeService.repair(it) }
+    }
 
     override fun sampleRandomAction(noAuthP: Double): HttpWsAction {
 

@@ -38,6 +38,7 @@ import org.evomaster.core.problem.rest.param.HeaderParam
 import org.evomaster.core.problem.rest.param.QueryParam
 import org.evomaster.core.problem.rest.param.UpdateForBodyParam
 import org.evomaster.core.problem.rest.service.AIResponseClassifier
+import org.evomaster.core.problem.rest.service.BodyContentTypeService
 import org.evomaster.core.problem.rest.service.CallGraphService
 import org.evomaster.core.problem.rest.service.sampler.AbstractRestSampler
 import org.evomaster.core.problem.rest.service.sampler.AbstractRestSampler.Companion.CALL_TO_SWAGGER_ID
@@ -115,6 +116,9 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
 
     @Inject
     protected lateinit var warningsAggregator: WarningsAggregator
+
+    @Inject
+    protected lateinit var bodyContentTypeService: BodyContentTypeService
 
     //TODO refactor
     private lateinit var schemaOracle: RestSchemaOracle
@@ -717,6 +721,9 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
         val rcr = RestCallResult(a.getLocalId())
         actionResults.add(rcr)
 
+        //before the call, as a content type might have got a 415 after this action was sampled/mutated
+        bodyContentTypeService.repair(a)
+
         val appliedLink = handleLinks(a, all,actionResults)
 
         val response = try {
@@ -848,6 +855,9 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
         }
 
         val statusCode = response.status
+        if(statusCode == 415){
+            bodyContentTypeService.reportUnsupported(a)
+        }
         if(statusCode == 429){
             /*
                 Very, very tricky to handle.

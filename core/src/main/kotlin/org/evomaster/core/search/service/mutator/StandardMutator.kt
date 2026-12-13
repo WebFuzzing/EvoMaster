@@ -1,5 +1,6 @@
 package org.evomaster.core.search.service.mutator
 
+import com.google.inject.Inject
 import org.evomaster.core.EMConfig
 import org.evomaster.core.EMConfig.GeneMutationStrategy.ONE_OVER_N
 import org.evomaster.core.EMConfig.GeneMutationStrategy.ONE_OVER_N_BIASED_SQL
@@ -16,6 +17,7 @@ import org.evomaster.core.problem.graphql.GraphQLUtils
 import org.evomaster.core.problem.rest.data.RestIndividual
 import org.evomaster.core.problem.rest.param.UpdateForBodyParam
 import org.evomaster.core.problem.rest.resource.ResourceImpactOfIndividual
+import org.evomaster.core.problem.rest.service.BodyContentTypeService
 import org.evomaster.core.search.EvaluatedIndividual
 import org.evomaster.core.search.Individual
 import org.evomaster.core.search.action.ActionFilter
@@ -42,6 +44,10 @@ open class StandardMutator<T> : Mutator<T>() where T : Individual {
     companion object {
         private val log: Logger = LoggerFactory.getLogger(StandardMutator::class.java)
     }
+
+    //only bound for REST
+    @Inject(optional = true)
+    private var bodyContentTypeService: BodyContentTypeService? = null
 
 
     override fun doesStructureMutation(evaluatedIndividual: EvaluatedIndividual<T>): Boolean {
@@ -96,6 +102,7 @@ open class StandardMutator<T> : Mutator<T>() where T : Individual {
     ): List<Gene> {
         // the genes that could be possibly chosen for mutation
         val geneCandidates = genesToMutation(individual, evi, targets)
+            .filter { bodyContentTypeService?.canMutate(it) ?: true }
         if (geneCandidates.isEmpty()) return mutableListOf()
 
         val filterN = when (config.geneMutationStrategy) {
@@ -277,7 +284,8 @@ open class StandardMutator<T> : Mutator<T>() where T : Individual {
             // plugin seeding response here
             val mutated = config.isEnabledMutatingResponsesBasedOnActualResponse() && harvestResponseHandler.harvestExistingGeneBasedOn(gene, config.probOfMutatingResponsesBasedOnActualResponse)
 
-            if (!mutated)
+            //content types are restricted to the ones that did not get a 415
+            if (!mutated && bodyContentTypeService?.mutate(gene) != true)
                 gene.standardMutation(
                     randomness,
                     apc,
