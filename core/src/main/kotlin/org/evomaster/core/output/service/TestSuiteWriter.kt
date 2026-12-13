@@ -920,7 +920,10 @@ class TestSuiteWriter {
                         }
                         lines.add(".jsonConfig(JsonConfig.jsonConfig().numberReturnType(JsonPathConfig.NumberReturnType.DOUBLE))")
                         lines.add(".redirect(redirectConfig().followRedirects(false))")
-                        lines.add(".encoderConfig(EncoderConfig.encoderConfig().encodeContentTypeAs(\"application/octet-stream\", ContentType.TEXT))")
+                        // with appendDefaultContentCharsetToContentTypeIfUndefined(false)
+                        // to avoid RestAssured appending a charset to the content header, e.g., application/json becomes application/json; charset=UTF-8
+                        // as the server may treat them as different content types.
+                        lines.add(".encoderConfig(EncoderConfig.encoderConfig().appendDefaultContentCharsetToContentTypeIfUndefined(false).encodeContentTypeAs(\"application/octet-stream\", ContentType.TEXT))")
                     }
                     lines.appendSemicolon()
                 }

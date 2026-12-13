@@ -24,6 +24,9 @@ public abstract class CassandraController extends EmbeddedSutController {
     private static final String KEYSPACE = "evomaster_e2e";
 
     private final GenericContainer<?> cassandraContainer = new GenericContainer<>("cassandra:4.1")
+            // by default Cassandra sizes (and pre-touches) its heap based on host RAM, which can exhaust CI runners
+            .withEnv("MAX_HEAP_SIZE", "512M")
+            .withEnv("HEAP_NEWSIZE", "128M")
             .withExposedPorts(CASSANDRA_PORT)
             .waitingFor(Wait.forLogMessage(".*Starting listening for CQL clients.*", 1)
                     .withStartupTimeout(Duration.ofMinutes(3)));

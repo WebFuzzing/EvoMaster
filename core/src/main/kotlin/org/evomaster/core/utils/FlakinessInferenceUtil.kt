@@ -13,6 +13,14 @@ object FlakinessInferenceUtil {
     const val RAND_MARKER   = "_EM_POTENTIAL_RANDOM_FLAKINESS_"
     const val RUNMSG_MARKER = "_EM_POTENTIAL_RUNMSG_FLAKINESS_"
 
+    // Representative values matching the corresponding inference patterns.
+    const val TIME_DEFAULT = "1700000000000"
+    const val UUID_DEFAULT = "00000000-0000-4000-8000-000000000001"
+    const val OBJ_DEFAULT = "Object@0"
+    const val HASH_DEFAULT = "00000000000000000000000000000000"
+    const val RAND_DEFAULT = "0123456789abcdef0123"
+    const val RUNMSG_DEFAULT = "0x0"
+
     // ===== time regex =====
     /**
      * Match quoted ISO-like date/time strings (full with millis, without millis, or date-only).
@@ -106,4 +114,19 @@ object FlakinessInferenceUtil {
 
         return result
     }
+
+    /** Replace inferred markers with representative values matching their patterns. */
+    fun deriveDefault(body: String): String {
+        val defaults = mapOf(
+            TIME_MARKER to TIME_DEFAULT,
+            UUID_MARKER to UUID_DEFAULT,
+            OBJ_MARKER to OBJ_DEFAULT,
+            HASH_MARKER to HASH_DEFAULT,
+            RAND_MARKER to RAND_DEFAULT,
+            RUNMSG_MARKER to RUNMSG_DEFAULT
+        )
+        val markers = Regex(defaults.keys.joinToString("|") { Regex.escape(it) })
+        return markers.replace(derive(body)) { defaults.getValue(it.value) }
+    }
+
 }

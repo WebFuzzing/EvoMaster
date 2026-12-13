@@ -61,7 +61,7 @@ class TaintedArrayGene(
     }
 
     override fun checkForLocallyValidIgnoringChildren(): Boolean {
-        return TaintInputName.isTaintInput(taintedValue) && (arrayGene == null || arrayGene!!.isLocallyValid())
+        return TaintInputName.isTaintInput(taintedValue)
     }
 
     override fun randomize(randomness: Randomness, tryToForceNewValue: Boolean) {

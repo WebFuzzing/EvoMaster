@@ -2,9 +2,11 @@ package org.evomaster.core.problem.httpws
 
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.fasterxml.jackson.databind.node.TextNode
 import com.google.common.annotations.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.JsonSyntaxException
@@ -321,7 +323,8 @@ abstract class HttpWsCallResult : EnterpriseActionResult {
         val differences = mutableMapOf<ResponseField, String?>()
 
         getBody()?.let {
-            val normalized = FlakinessInferenceUtil.derive(it)
+            // wse the default value instead of the marker to ensure that the JSON remains parseable.
+            val normalized = FlakinessInferenceUtil.deriveDefault(it)
             if (normalized != it) {
                 differences[ResponseField.BODY] = normalized
             }
