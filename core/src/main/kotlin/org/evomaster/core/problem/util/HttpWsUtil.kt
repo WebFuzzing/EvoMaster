@@ -22,10 +22,15 @@ object HttpWsUtil {
     const val CONTENT_TYPE_OCTET_STREAM = "application/octet-stream"
     const val CONTENT_TYPE_PDF = "application/pdf"
     const val CONTENT_TYPE_TEXT_PLAIN = "text/plain"
+    const val CONTENT_TYPE_HTML = "text/html"
     const val CONTENT_TYPE_CSV = "text/csv"
     const val CONTENT_TYPE_PNG = "image/png"
     const val CONTENT_TYPE_JPEG = "image/jpeg"
     const val CONTENT_TYPE_GIF = "image/gif"
+    const val CONTENT_TYPE_WEBP = "image/webp"
+    const val CONTENT_TYPE_SVG = "image/svg+xml"
+    const val CONTENT_TYPE_XML = "application/xml"
+    const val CONTENT_TYPE_ZIP = "application/zip"
 
     //substrings, as these types have several variants (eg, image/svg+xml, application/x-zip-compressed)
     private const val CONTENT_TYPE_SVG_PREFIX = "image/svg"
@@ -40,6 +45,7 @@ object HttpWsUtil {
     private const val EXTENSION_PNG = ".png"
     private const val EXTENSION_JPG = ".jpg"
     private const val EXTENSION_GIF = ".gif"
+    private const val EXTENSION_WEBP = ".webp"
     private const val EXTENSION_SVG = ".svg"
     private const val EXTENSION_PDF = ".pdf"
     private const val EXTENSION_CSV = ".csv"
@@ -51,6 +57,7 @@ object HttpWsUtil {
     private const val EXTENSION_JSON = ".json"
     private const val EXTENSION_XML = ".xml"
     private const val EXTENSION_TXT = ".txt"
+    private const val EXTENSION_HTML = ".html"
     private const val EXTENSION_BIN = ".bin"
 
     //many endpoints check the file extension before reading the content
@@ -58,6 +65,7 @@ object HttpWsUtil {
         contentType.contains(CONTENT_TYPE_PNG, true) -> EXTENSION_PNG
         contentType.contains(CONTENT_TYPE_JPEG, true) -> EXTENSION_JPG
         contentType.contains(CONTENT_TYPE_GIF, true) -> EXTENSION_GIF
+        contentType.contains(CONTENT_TYPE_WEBP, true) -> EXTENSION_WEBP
         contentType.contains(CONTENT_TYPE_SVG_PREFIX, true) -> EXTENSION_SVG
         contentType.contains(CONTENT_TYPE_PDF, true) -> EXTENSION_PDF
         contentType.contains(CONTENT_TYPE_CSV, true) -> EXTENSION_CSV
@@ -70,6 +78,7 @@ object HttpWsUtil {
         contentType.contains(CONTENT_TYPE_JSON_TOKEN, true) -> EXTENSION_JSON
         contentType.contains(CONTENT_TYPE_XML_TOKEN, true) -> EXTENSION_XML
         contentType.contains(CONTENT_TYPE_TEXT_PLAIN, true) -> EXTENSION_TXT
+        contentType.contains(CONTENT_TYPE_HTML, true) -> EXTENSION_HTML
         else -> EXTENSION_BIN
     }
 
