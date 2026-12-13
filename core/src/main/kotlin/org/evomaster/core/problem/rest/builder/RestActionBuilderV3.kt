@@ -1564,6 +1564,7 @@ object RestActionBuilderV3 {
             //RFC8941 sf-decimal: at most 12 integer digits and 3 fractional digits
             "sf-decimal" -> return BigDecimalGene(name, precision = 15, scale = 3)
             //time and date-time without/with timezone, reusing the existing datetime genes
+            //TODO double-check after FormatForDatesAndTimes refactoring
             "time" -> return TimeGene(name, format = FormatForDatesAndTimes.RFC3339, onlyValidTimes = !options.invalidData)
             "time-local", "local-time" -> return TimeGene(name, format = FormatForDatesAndTimes.ISO_LOCAL, onlyValidTimes = !options.invalidData)
             "date-time-local" -> return DateTimeGene(name, onlyValid = !options.invalidData, format = FormatForDatesAndTimes.ISO_LOCAL)

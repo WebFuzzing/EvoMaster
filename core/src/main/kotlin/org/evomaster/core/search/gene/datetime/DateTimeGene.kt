@@ -180,8 +180,8 @@ open class DateTimeGene(
         val pt = DateTimeFormatter.ofPattern("HH:mm:ss")
 
         val (dateValue, timeValue) = try{
-            // FormatForDatesAndTimes.pattern is a description, not a pattern for DateTimeFormatter
             val dateTime : TemporalAccessor = when(format) {
+                //FIXME this is not fully RFC3339 compliant
                 FormatForDatesAndTimes.RFC3339 -> OffsetDateTime.parse(value)
                 FormatForDatesAndTimes.ISO_LOCAL -> LocalDateTime.parse(value)
                 FormatForDatesAndTimes.DATETIME ->

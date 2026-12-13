@@ -212,6 +212,7 @@ class DateGene(
     override fun unsafeSetFromStringValue(value: String): Boolean {
 
         val date = try{
+            // uuuu-MM-dd
             LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE)
         }catch (ex: DateTimeParseException){
             return false
