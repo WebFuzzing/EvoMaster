@@ -106,12 +106,6 @@ open class ArrayGene<T>(
                 && !(uniqueElements && hasDuplicateElements())
     }
 
-    /**
-     * Verify that no duplicate elements were introduced when [uniqueElements] is enabled.
-     */
-    override fun mutationCheck(): Boolean {
-        return !(uniqueElements && hasDuplicateElements())
-    }
 
     /**
      * Remove duplicate elements when [uniqueElements] is enabled, keeping the first occurrence
