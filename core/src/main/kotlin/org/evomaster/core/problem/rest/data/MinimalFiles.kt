@@ -1,5 +1,16 @@
-package org.evomaster.core.problem.rest.param
+package org.evomaster.core.problem.rest.data
 
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_GIF
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_HTML
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_JPEG
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_JSON
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_OCTET_STREAM
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_PDF
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_PNG
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_SVG
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_WEBP
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_XML
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_ZIP
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 
@@ -12,25 +23,13 @@ import java.util.Base64
  */
 object MinimalFiles {
 
-    const val PDF = "application/pdf"
-    const val PNG = "image/png"
-    const val JPEG = "image/jpeg"
-    const val GIF = "image/gif"
-    const val WEBP = "image/webp"
-    const val ZIP = "application/zip"
-    const val JSON = "application/json"
-    const val XML = "application/xml"
-    const val SVG = "image/svg+xml"
-    const val HTML = "text/html"
-    private const val OCTET_STREAM = "application/octet-stream"
-
     /**
      * Content type to file. PDF is ASCII only, the others need the multipart body to be sent as bytes.
      */
     val files: Map<String, String> by lazy {
         listOf(
             //1 empty page. The xref offsets are the byte positions of each "k 0 obj", and its lines end with a space
-            PDF to listOf(
+            CONTENT_TYPE_PDF to listOf(
                 "%PDF-1.4",
                 "1 0 obj", "<< /Type /Catalog /Pages 2 0 R >>", "endobj",
                 "2 0 obj", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "endobj",
@@ -42,18 +41,18 @@ object MinimalFiles {
                 "%%EOF"
             ).joinToString("\n", postfix = "\n"),
             //1x1 RGBA, transparent
-            PNG to fromHex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c6360000200000500017a5eab3f0000000049454e44ae426082"),
+            CONTENT_TYPE_PNG to fromHex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c6360000200000500017a5eab3f0000000049454e44ae426082"),
             //1x1 grayscale, optimized Huffman tables
-            JPEG to fromBase64("/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP7//2Q=="),
-            GIF to fromHex("47494638396101000100800000ffffff00000021f90401000000002c00000000010001000002024401003b"),
+            CONTENT_TYPE_JPEG to fromBase64("/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP7//2Q=="),
+            CONTENT_TYPE_GIF to fromHex("47494638396101000100800000ffffff00000021f90401000000002c00000000010001000002024401003b"),
             //1x1 lossless WebP
-            WEBP to fromBase64("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="),
+            CONTENT_TYPE_WEBP to fromBase64("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="),
             //empty archive, ie only the end of central directory record
-            ZIP to fromHex("504b0506" + "00".repeat(18)),
-            JSON to "{}",
-            XML to "<a/>",
-            SVG to "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
-            HTML to "<!DOCTYPE html><html></html>"
+            CONTENT_TYPE_ZIP to fromHex("504b0506" + "00".repeat(18)),
+            CONTENT_TYPE_JSON to "{}",
+            CONTENT_TYPE_XML to "<a/>",
+            CONTENT_TYPE_SVG to "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+            CONTENT_TYPE_HTML to "<!DOCTYPE html><html></html>"
         ).toMap()
     }
 
@@ -66,7 +65,7 @@ object MinimalFiles {
         return declared.flatMap { d ->
             val t = normalize(d)
             when {
-                t == "*/*" || t == OCTET_STREAM -> files.values
+                t == "*/*" || t == CONTENT_TYPE_OCTET_STREAM -> files.values
                 t.endsWith("/*") -> files.filterKeys { it.startsWith(t.removeSuffix("*")) }.values
                 else -> listOfNotNull(files[t])
             }
@@ -83,8 +82,8 @@ object MinimalFiles {
      */
     fun contentTypeOf(value: String, declared: List<String>): String? {
         val type = contentTypeOf(value)
-        if (type != ZIP) return type
-        return declared.firstOrNull { normalize(it) == ZIP }?.takeIf { isOfficeType(it) } ?: type
+        if (type != CONTENT_TYPE_ZIP) return type
+        return declared.firstOrNull { normalize(it) == CONTENT_TYPE_ZIP }?.takeIf { isOfficeType(it) } ?: type
     }
 
     private fun isOfficeType(contentType: String) = contentType.contains("openxmlformats", ignoreCase = true)
@@ -92,10 +91,10 @@ object MinimalFiles {
     private fun normalize(contentType: String): String {
         val t = contentType.substringBefore(";").trim().lowercase()
         return when {
-            t == "image/jpg" || t == "image/pjpeg" -> JPEG
-            t == "text/xml" -> XML
+            t == "image/jpg" || t == "image/pjpeg" -> CONTENT_TYPE_JPEG
+            t == "text/xml" -> CONTENT_TYPE_XML
             //Office files are zip archives
-            t.contains("zip") || isOfficeType(t) -> ZIP
+            t.contains("zip") || isOfficeType(t) -> CONTENT_TYPE_ZIP
             else -> t
         }
     }

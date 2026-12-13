@@ -30,6 +30,9 @@ object HttpWsUtil {
     const val CONTENT_TYPE_JPEG = "image/jpeg"
     const val CONTENT_TYPE_GIF = "image/gif"
     const val CONTENT_TYPE_WEBP = "image/webp"
+    const val CONTENT_TYPE_SVG = "image/svg+xml"
+    const val CONTENT_TYPE_XML = "application/xml"
+    const val CONTENT_TYPE_ZIP = "application/zip"
 
     //substrings, as these types have several variants (eg, image/svg+xml, application/x-zip-compressed)
     private const val CONTENT_TYPE_SVG_PREFIX = "image/svg"

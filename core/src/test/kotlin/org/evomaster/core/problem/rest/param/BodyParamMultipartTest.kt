@@ -1,5 +1,6 @@
 package org.evomaster.core.problem.rest.param
 
+import org.evomaster.core.problem.rest.data.MinimalFiles
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.problem.util.HttpWsUtil
@@ -353,7 +354,7 @@ class BodyParamMultipartTest {
     @Test
     fun testSelectedMinimalFileSetsFilenameAndContentType() {
         //no encoding declared, so without the minimal file it would be file.bin
-        val b = body(mapOf("file" to PartMeta(isFile = true)), listOf(fileWithMinimalFile("file", MinimalFiles.JPEG)))
+        val b = body(mapOf("file" to PartMeta(isFile = true)), listOf(fileWithMinimalFile("file", HttpWsUtil.CONTENT_TYPE_JPEG)))
         val out = render(b)
 
         assertTrue(out.contains("filename=\"file.jpg\""), out)
@@ -370,7 +371,7 @@ class BodyParamMultipartTest {
         ).forEach { (extension, type) ->
             //not the first declared type, and the file is the minimal ZIP
             val meta = PartMeta(isFile = true, declaredContentTypes = listOf("image/png", type))
-            val out = render(body(mapOf("file" to meta), listOf(fileWithMinimalFile("file", MinimalFiles.ZIP))))
+            val out = render(body(mapOf("file" to meta), listOf(fileWithMinimalFile("file", HttpWsUtil.CONTENT_TYPE_ZIP))))
 
             assertTrue(out.contains("filename=\"file$extension\""), out)
             assertTrue(out.contains("Content-Type: $type$CRLF"), out)
@@ -380,9 +381,9 @@ class BodyParamMultipartTest {
     @Test
     fun testBinaryFileIsSentWithItsExactBytes() {
         val b = body(mapOf("file" to PartMeta(isFile = true, declaredContentTypes = listOf("image/png"))),
-            listOf(fileWithMinimalFile("file", MinimalFiles.PNG)))
+            listOf(fileWithMinimalFile("file", HttpWsUtil.CONTENT_TYPE_PNG)))
 
-        val png = MinimalFiles.files[MinimalFiles.PNG]!!.toByteArray(StandardCharsets.ISO_8859_1)
+        val png = MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_PNG]!!.toByteArray(StandardCharsets.ISO_8859_1)
         assertTrue(containsBytes(bytes(b), png))
         //UTF-8 would have turned 0x89 into C2 89
         assertTrue(containsBytes(bytes(b), byteArrayOf(0x0A, 0x89.toByte(), 0x50, 0x4E, 0x47)))

@@ -1,5 +1,7 @@
 package org.evomaster.core.problem.rest.param
 
+import org.evomaster.core.problem.rest.data.MinimalFiles
+import org.evomaster.core.problem.util.HttpWsUtil
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.problem.api.param.Param
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_FORM
@@ -311,6 +313,8 @@ class BodyParam(gene: Gene,
         }
         val sb = StringBuilder()
         s.codePoints().forEach { cp ->
+            //0xFF is the highest value of a byte: up to it, a char is already one ISO-8859-1 byte (eg of a minimal file).
+            //Above it (eg in a random string), it is not a byte, so it is UTF-8 encoded
             if (cp <= 0xFF) sb.append(cp.toChar())
             else sb.append(asBytes(String(Character.toChars(cp)), false))
         }
