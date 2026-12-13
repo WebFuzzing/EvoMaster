@@ -1,5 +1,6 @@
 package org.evomaster.core.output
 
+import org.evomaster.core.problem.util.HttpWsUtil
 import com.webfuzzing.commons.faults.DefinedFaultCategory
 import io.restassured.path.json.JsonPath
 import org.evomaster.client.java.controller.api.dto.database.schema.DatabaseType
@@ -22,7 +23,7 @@ import org.evomaster.core.problem.enterprise.SampleType
 import org.evomaster.core.problem.rest.data.*
 import org.evomaster.core.problem.rest.param.BodyParam
 import org.evomaster.core.problem.rest.param.PartMeta
-import org.evomaster.core.problem.rest.param.MinimalFiles
+import org.evomaster.core.problem.rest.data.MinimalFiles
 import org.evomaster.core.problem.rest.param.PathParam
 import org.evomaster.core.search.EvaluatedIndividual
 import org.evomaster.core.search.FitnessValue
@@ -2003,7 +2004,7 @@ public void test() throws Exception {
 
     @Test
     fun testMultipartBinaryFileIsWrittenAsBytes() {
-        val png = MinimalFiles.files[MinimalFiles.PNG]!!
+        val png = MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_PNG]!!
         val file = EnumGene("file", listOf(png))
         val typeGene = EnumGene("contentType", listOf("multipart/form-data"))
         val bodyParam = BodyParam(ObjectGene("body", listOf(file)), typeGene, null, mapOf("file" to PartMeta(isFile = true)))

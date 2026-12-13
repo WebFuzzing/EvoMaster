@@ -758,7 +758,7 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
                 format
             )
 
-            //sent as ISO-8859-1, to get back the same bytes used during the search
+            //sent as ISO-8859-1 or latin-1, to get back the same bytes used during the search. latin-1 is just another name for ISO-8859-1
             when {
                 format.isPython() -> lines.add("body = \"$body\".encode(\"latin-1\")")
                 format.isPlaywright() -> lines.add("data: Buffer.from(\"$body\", \"latin1\"),")

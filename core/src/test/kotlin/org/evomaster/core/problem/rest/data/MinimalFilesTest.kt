@@ -1,5 +1,6 @@
-package org.evomaster.core.problem.rest.param
+package org.evomaster.core.problem.rest.data
 
+import org.evomaster.core.problem.util.HttpWsUtil
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
@@ -15,7 +16,7 @@ class MinimalFilesTest {
 
     @Test
     fun testImagesCanBeDecoded() {
-        listOf(MinimalFiles.PNG, MinimalFiles.JPEG, MinimalFiles.GIF).forEach {
+        listOf(HttpWsUtil.CONTENT_TYPE_PNG, HttpWsUtil.CONTENT_TYPE_JPEG, HttpWsUtil.CONTENT_TYPE_GIF).forEach {
             val image = ImageIO.read(ByteArrayInputStream(bytes(it)))
             assertNotNull(image, it)
             assertEquals(1, image.width)
@@ -25,7 +26,7 @@ class MinimalFilesTest {
 
     @Test
     fun testPdfIsAsciiWithValidXref() {
-        val pdf = MinimalFiles.files[MinimalFiles.PDF]!!
+        val pdf = MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_PDF]!!
         assertTrue(pdf.all { it.code < 0x80 })
         assertTrue(pdf.startsWith("%PDF-"))
         assertTrue(pdf.trimEnd().endsWith("%%EOF"))
@@ -41,7 +42,7 @@ class MinimalFilesTest {
 
     @Test
     fun testWebpHeader() {
-        val b = bytes(MinimalFiles.WEBP)
+        val b = bytes(HttpWsUtil.CONTENT_TYPE_WEBP)
         assertEquals("RIFF", String(b, 0, 4, StandardCharsets.ISO_8859_1))
         assertEquals("WEBP", String(b, 8, 4, StandardCharsets.ISO_8859_1))
         val size = (b[4].toInt() and 0xFF) or ((b[5].toInt() and 0xFF) shl 8)
@@ -50,17 +51,17 @@ class MinimalFilesTest {
 
     @Test
     fun testZipIsAnEmptyArchive() {
-        val b = bytes(MinimalFiles.ZIP)
+        val b = bytes(HttpWsUtil.CONTENT_TYPE_ZIP)
         assertEquals("PK", String(b, 0, 2, StandardCharsets.ISO_8859_1))
         assertNull(ZipInputStream(ByteArrayInputStream(b)).nextEntry)
     }
 
     @Test
     fun testTextFilesCanBeParsed() {
-        ObjectMapper().readTree(MinimalFiles.files[MinimalFiles.JSON])
-        parseXml(MinimalFiles.files[MinimalFiles.XML]!!)
-        assertEquals("svg", parseXml(MinimalFiles.files[MinimalFiles.SVG]!!).documentElement.tagName)
-        assertTrue(MinimalFiles.files[MinimalFiles.HTML]!!.startsWith("<!DOCTYPE html>"))
+        ObjectMapper().readTree(MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_JSON])
+        parseXml(MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_XML]!!)
+        assertEquals("svg", parseXml(MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_SVG]!!).documentElement.tagName)
+        assertTrue(MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_HTML]!!.startsWith("<!DOCTYPE html>"))
     }
 
     private fun parseXml(s: String) =
@@ -69,13 +70,13 @@ class MinimalFilesTest {
     @Test
     fun testFilesForDeclaredContentTypes() {
         val f = MinimalFiles.files
-        assertEquals(listOf(f[MinimalFiles.JPEG]), MinimalFiles.forContentTypes(listOf("image/jpeg")))
-        assertEquals(listOf(f[MinimalFiles.JPEG]), MinimalFiles.forContentTypes(listOf("image/jpg")))
-        assertEquals(listOf(f[MinimalFiles.PNG], f[MinimalFiles.GIF]),
+        assertEquals(listOf(f[HttpWsUtil.CONTENT_TYPE_JPEG]), MinimalFiles.forContentTypes(listOf("image/jpeg")))
+        assertEquals(listOf(f[HttpWsUtil.CONTENT_TYPE_JPEG]), MinimalFiles.forContentTypes(listOf("image/jpg")))
+        assertEquals(listOf(f[HttpWsUtil.CONTENT_TYPE_PNG], f[HttpWsUtil.CONTENT_TYPE_GIF]),
             MinimalFiles.forContentTypes(listOf("image/png", "image/gif; charset=x")))
-        assertEquals(listOf(f[MinimalFiles.ZIP]),
+        assertEquals(listOf(f[HttpWsUtil.CONTENT_TYPE_ZIP]),
             MinimalFiles.forContentTypes(listOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")))
-        assertEquals(listOf(f[MinimalFiles.XML]), MinimalFiles.forContentTypes(listOf("text/xml")))
+        assertEquals(listOf(f[HttpWsUtil.CONTENT_TYPE_XML]), MinimalFiles.forContentTypes(listOf("text/xml")))
         //text files are left to the search (and taint analysis)
         assertTrue(MinimalFiles.forContentTypes(listOf("text/csv")).isEmpty())
         //nothing declared, or any type, so all

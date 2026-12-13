@@ -1,10 +1,11 @@
 package org.evomaster.core.problem.rest.builder
 
+import org.evomaster.core.problem.util.HttpWsUtil
 import io.swagger.parser.OpenAPIParser
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.problem.rest.data.RestCallAction
 import org.evomaster.core.problem.rest.param.BodyParam
-import org.evomaster.core.problem.rest.param.MinimalFiles
+import org.evomaster.core.problem.rest.data.MinimalFiles
 import org.evomaster.core.problem.rest.schema.RestSchema
 import org.evomaster.core.problem.rest.schema.SchemaLocation
 import org.evomaster.core.problem.rest.schema.SchemaOpenAPI
@@ -242,13 +243,13 @@ class MultipartBuilderTest {
         val obj = buildBody(flag = true).primaryGene().getWrappedGene(ObjectGene::class.java)!!
         val field = { n: String -> obj.fixedFields.first { it.name == n } }
 
-        assertEquals(listOf(MinimalFiles.files[MinimalFiles.PNG]), minimalFilesOf(field("file")))
+        assertEquals(listOf(MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_PNG]), minimalFilesOf(field("file")))
         assertTrue(minimalFilesOf(field("title")).isEmpty())
 
         //for arrays, on the template used to create new elements
         val albums = buildBody(flag = true, path = "/api/albums").primaryGene().getWrappedGene(ObjectGene::class.java)!!
         val attachments = albums.fixedFields.first { it.name == "attachments" }.getLeafGene() as ArrayGene<*>
-        assertEquals(listOf(MinimalFiles.files[MinimalFiles.JPEG]), minimalFilesOf(attachments.template))
+        assertEquals(listOf(MinimalFiles.files[HttpWsUtil.CONTENT_TYPE_JPEG]), minimalFilesOf(attachments.template))
     }
 
     @Test
