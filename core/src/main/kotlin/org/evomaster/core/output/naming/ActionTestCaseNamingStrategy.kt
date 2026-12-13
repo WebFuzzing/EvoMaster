@@ -33,6 +33,7 @@ abstract class ActionTestCaseNamingStrategy(
     private var shouldAddMongoSuffix = true
     private var shouldAddWireMockSuffix = true
 
+    // TODO: handle DBs: neo4j, redis, cassandra and dynamoDB
     private data class EnvironmentUsage(val sql: Boolean, val mongo: Boolean, val wireMock: Boolean)
 
     /*
