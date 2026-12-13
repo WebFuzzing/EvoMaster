@@ -721,9 +721,6 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
         val rcr = RestCallResult(a.getLocalId())
         actionResults.add(rcr)
 
-        //before the call, as a content type might have got a 415 after this action was sampled/mutated
-        bodyContentTypeService.repair(a)
-
         val appliedLink = handleLinks(a, all,actionResults)
 
         val response = try {
@@ -855,9 +852,7 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
         }
 
         val statusCode = response.status
-        if(statusCode == 415){
-            bodyContentTypeService.reportUnsupported(a)
-        }
+        bodyContentTypeService.reportResponse(a, statusCode)
         if(statusCode == 429){
             /*
                 Very, very tricky to handle.

@@ -69,7 +69,7 @@ class BodyContentTypeServiceTest {
         val body = body(action)
         body.selectContentType(json)
 
-        service.reportUnsupported(action)
+        service.reportResponse(action, 415)
 
         assertEquals(setOf(form, multipart), service.allowedContentTypes(action, body).toSet())
         assertTrue(service.canMutate(body.contentTypeGene))
@@ -85,7 +85,7 @@ class BodyContentTypeServiceTest {
         assertEquals(setOf(json, multipart), body.declaredContentTypes.toSet())
 
         body.selectContentType(json)
-        service.reportUnsupported(action)
+        service.reportResponse(action, 415)
 
         assertEquals(listOf(multipart), service.allowedContentTypes(action, body))
         //a single value left, so nothing to mutate to once selected
@@ -103,7 +103,7 @@ class BodyContentTypeServiceTest {
 
         body.contentTypeGene.values.forEach {
             body.selectContentType(it)
-            service.reportUnsupported(action)
+            service.reportResponse(action, 415)
         }
 
         assertEquals(body.contentTypeGene.values, service.allowedContentTypes(action, body))
@@ -118,9 +118,48 @@ class BodyContentTypeServiceTest {
         assertEquals(body(action).contentTypeGene.values, body(copy).contentTypeGene.values)
 
         body(action).selectContentType(json)
-        service.reportUnsupported(action)
+        service.reportResponse(action, 415)
         //same endpoint, so the copy is restricted as well
         assertFalse(service.allowedContentTypes(copy, body(copy)).contains(json))
+    }
+
+    @Test
+    fun testProvenTypeNotRejectedBy415FromApiCode() {
+        val action = upload(json)
+        val body = body(action)
+        body.selectContentType(json)
+
+        //eg, a 422 on a file of the wrong kind proves JSON was read by the endpoint
+        service.reportResponse(action, 422)
+        service.reportResponse(action, 415)
+
+        assertEquals(listOf(json), service.allowedContentTypes(action, body))
+    }
+
+    @Test
+    fun testRejectionLiftedOnceProven() {
+        val action = upload(json)
+        val body = body(action)
+        body.selectContentType(json)
+
+        //eg, first call sent a file the API code rejects with a 415
+        service.reportResponse(action, 415)
+        assertFalse(service.allowedContentTypes(action, body).contains(json))
+
+        service.reportResponse(action, 200)
+        assertEquals(listOf(json), service.allowedContentTypes(action, body))
+    }
+
+    @Test
+    fun testStatusesBeforeContentTypeCheckProveNothing() {
+        val action = upload(json)
+        val body = body(action)
+        body.selectContentType(json)
+
+        listOf(401, 403, 404, 405, 429).forEach { service.reportResponse(action, it) }
+        service.reportResponse(action, 415)
+
+        assertFalse(service.allowedContentTypes(action, body).contains(json))
     }
 
     @Test

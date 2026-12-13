@@ -372,6 +372,8 @@ open class StandardMutator<T> : Mutator<T>() where T : Individual {
         if (individual is RestIndividual) {
             individual.repairDbActionsInCalls()
             individual.fixResourceForwardLinks()
+            //a copy keeps content types that got a 415 after its parent was evaluated
+            individual.seeMainExecutableActions().forEach { bodyContentTypeService?.repair(it) }
         }
 
         // update MutatedGeneSpecification after the post-handling

@@ -9,8 +9,20 @@ import org.evomaster.core.search.service.Randomness
 /**
  * Keeps track of the body content types that got a 415 on each endpoint, so that they are not used again there.
  * Schemas can declare a wrong type (eg JSON for a file upload), or a vague one (eg any type).
+ *
+ * A 415 can also come from the API code on a supported type, eg an upload with a file of the wrong kind.
+ * So, a type that got a response proving it was read by the endpoint is never rejected.
  */
 class BodyContentTypeService {
+
+    companion object {
+        /**
+         * Other statuses can be returned before the content type is checked, eg 401 by a filter or 405 by routing
+         */
+        private val PROVING_ACCEPTED = setOf(400, 409, 422, 500)
+
+        fun provesAccepted(status: Int) = status in 200..299 || status in PROVING_ACCEPTED
+    }
 
     @Inject
     private lateinit var randomness: Randomness
@@ -20,9 +32,22 @@ class BodyContentTypeService {
      */
     private val rejected = mutableMapOf<String, MutableSet<String>>()
 
-    fun reportUnsupported(action: RestCallAction) {
+    /**
+     * Endpoint name to content types proven to be accepted
+     */
+    private val accepted = mutableMapOf<String, MutableSet<String>>()
+
+    fun reportResponse(action: RestCallAction, status: Int) {
         val body = bodyOf(action) ?: return
-        rejected.getOrPut(action.getName()) { mutableSetOf() }.add(body.selectedContentType())
+        val endpoint = action.getName()
+        val type = body.selectedContentType()
+        if (provesAccepted(status)) {
+            accepted.getOrPut(endpoint) { mutableSetOf() }.add(type)
+            //it might have been rejected by a 415 from the API code
+            rejected[endpoint]?.remove(type)
+        } else if (status == 415 && accepted[endpoint]?.contains(type) != true) {
+            rejected.getOrPut(endpoint) { mutableSetOf() }.add(type)
+        }
     }
 
     /**
