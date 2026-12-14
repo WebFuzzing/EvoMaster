@@ -381,7 +381,7 @@ open class ArrayGene<T>(
                 val enumSize = gene.values.size
                 if(children.size == enumSize){
                     //impossible to add something new. we should avoid doing this already at mutation level
-                    log.warn("cannot create a new unique element for the gene ${this.name} as all enum values are already present")
+                    LoggingUtil.uniqueUserWarn("cannot create a new unique element for the gene ${this.name} as all enum values are already present")
                     return null
                 }
                 val taken = children.filterIsInstance<EnumGene<*>>()
@@ -399,8 +399,10 @@ open class ArrayGene<T>(
                     gene.randomize(randomness, true)
                 } else {
                     val chosen = randomness.choose(options)
-                    chosen.randomize(randomness, false)
-                    gene.tryToActivateGene(chosen)
+                    val activated = gene.tryToActivateGene(chosen)
+                    if(activated){
+                        chosen.randomize(randomness, true)
+                    }
                 }
             } else {
                 gene.randomize(randomness, true)

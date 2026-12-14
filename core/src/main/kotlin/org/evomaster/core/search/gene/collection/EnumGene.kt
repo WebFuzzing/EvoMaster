@@ -227,8 +227,8 @@ class EnumGene<T : Comparable<T>>(
             }
         }
 
-        val next = (index + 1) % values.size
-        index = next
+        setToNextValue()
+
         return true
     }
 
