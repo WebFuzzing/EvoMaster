@@ -116,10 +116,11 @@ class UndeclaredMultipartBuilderTest {
     }
 
     @Test
-    fun testJsonWithBinaryHasMultipartAsFallback() {
+    fun testJsonWithBinaryIsJsonOrMultipart() {
         val body = buildBody("/api/json")
 
-        assertEquals(listOf(json), body.declaredContentTypes)
+        //no need of a 415 to try multipart
+        assertEquals(setOf(json, multipart), body.declaredContentTypes.toSet())
         assertEquals(setOf(json, form, multipart), body.contentTypeGene.values.toSet())
         //from the $ref
         assertTrue(body.parts["file"]!!.isFile)
@@ -127,7 +128,7 @@ class UndeclaredMultipartBuilderTest {
     }
 
     @Test
-    fun testJsonWithoutBinaryKeepsItsGene() {
+    fun testJsonWithoutBinaryHasMultipartOnlyAsFallback() {
         val body = buildBody("/api/plain")
 
         assertEquals(listOf(json), body.declaredContentTypes)
@@ -151,6 +152,7 @@ class UndeclaredMultipartBuilderTest {
         val body = buildBody("/api/json", flag = false)
 
         assertTrue(body.parts.isEmpty())
+        assertEquals(listOf(json), body.declaredContentTypes)
         assertEquals(setOf(json, form), body.contentTypeGene.values.toSet())
         assertTrue(fileGene(body) is StringGene)
     }

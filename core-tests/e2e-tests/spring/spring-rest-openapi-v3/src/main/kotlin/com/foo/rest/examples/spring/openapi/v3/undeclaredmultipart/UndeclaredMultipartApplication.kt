@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*
 import org.springframework.web.multipart.MultipartFile
 
 /**
- * File uploads whose schema does not declare multipart/form-data (see openapi-undeclared-multipart.json),
+ * Endpoints whose schema does not declare multipart/form-data (see openapi-undeclared-multipart.json),
  * as seen in real APIs. Only multipart requests can get a 200.
  */
 @SpringBootApplication(exclude = [SecurityAutoConfiguration::class])
@@ -30,6 +30,22 @@ open class UndeclaredMultipartApplication {
     @PostMapping("/json", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     open fun json(@RequestParam("file") file: MultipartFile): ResponseEntity<String> {
         return ResponseEntity.ok("json ok: ${file.size} bytes")
+    }
+
+    /**
+     * Declared as JSON, but with no `consumes`: a JSON gets a 500 from Spring, and not a 415
+     */
+    @PostMapping("/noconsumes")
+    open fun noConsumes(@RequestParam("file") file: MultipartFile): ResponseEntity<String> {
+        return ResponseEntity.ok("noconsumes ok: ${file.size} bytes")
+    }
+
+    /**
+     * Declared as JSON with no file, so nothing in the schema suggests multipart: only the 415 does
+     */
+    @PostMapping("/text", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+    open fun text(@RequestPart("name") name: String): ResponseEntity<String> {
+        return ResponseEntity.ok("text ok: ${name.length}")
     }
 
     /**

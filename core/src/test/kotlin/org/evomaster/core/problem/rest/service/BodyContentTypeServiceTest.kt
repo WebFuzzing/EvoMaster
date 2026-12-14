@@ -36,22 +36,22 @@ class BodyContentTypeServiceTest {
         service = injector.getInstance(BodyContentTypeService::class.java)
     }
 
-    private fun upload(vararg declared: String): RestCallAction {
-        val gene = ObjectGene("body", listOf(StringGene("file")))
+    private fun post(declared: String, isFile: Boolean = false): RestCallAction {
+        val gene = ObjectGene("body", listOf(StringGene("data")))
         val body = BodyParam(
             gene,
-            EnumGene("contentType", declared.toList()),
-            parts = mapOf("file" to PartMeta(isFile = true)),
+            EnumGene("contentType", listOf(declared)),
+            parts = mapOf("data" to PartMeta(isFile = isFile)),
             withFallbackContentTypes = true
         )
-        return RestCallAction("POST:/upload", HttpVerb.POST, RestPath("/upload"), mutableListOf(body))
+        return RestCallAction("POST:/data", HttpVerb.POST, RestPath("/data"), mutableListOf(body))
     }
 
     private fun body(action: RestCallAction) = action.parameters.first { it is BodyParam } as BodyParam
 
     @Test
     fun testOnlyDeclaredWhenNo415() {
-        val action = upload(json)
+        val action = post(json)
         val body = body(action)
 
         assertEquals(listOf(json, form, multipart).sorted(), body.contentTypeGene.values)
@@ -65,7 +65,7 @@ class BodyContentTypeServiceTest {
 
     @Test
     fun testFallbacksWhenDeclaredGet415() {
-        val action = upload(json)
+        val action = post(json)
         val body = body(action)
         body.selectContentType(json)
 
@@ -79,7 +79,7 @@ class BodyContentTypeServiceTest {
 
     @Test
     fun testAnyTypeObjectIsJsonOrMultipart() {
-        val action = upload("*/*")
+        val action = post("*/*")
         val body = body(action)
 
         assertEquals(setOf(json, multipart), body.declaredContentTypes.toSet())
@@ -97,8 +97,22 @@ class BodyContentTypeServiceTest {
     }
 
     @Test
+    fun testJsonWithFileTriesMultipartEvenWithout415() {
+        val action = post(json, isFile = true)
+        val body = body(action)
+        body.selectContentType(json)
+
+        //eg, Spring when a JSON is sent to an upload with no `consumes`
+        service.reportResponse(action, 500)
+
+        assertEquals(setOf(json, multipart), service.allowedContentTypes(action, body).toSet())
+        assertTrue(service.mutate(body.contentTypeGene))
+        assertEquals(multipart, body.selectedContentType())
+    }
+
+    @Test
     fun testNoRestrictionWhenAllRejected() {
-        val action = upload(json)
+        val action = post(json)
         val body = body(action)
 
         body.contentTypeGene.values.forEach {
@@ -111,7 +125,7 @@ class BodyContentTypeServiceTest {
 
     @Test
     fun testCopyKeepsDeclared() {
-        val action = upload(json)
+        val action = post(json)
         val copy = action.copy() as RestCallAction
 
         assertEquals(listOf(json), body(copy).declaredContentTypes)
@@ -125,11 +139,11 @@ class BodyContentTypeServiceTest {
 
     @Test
     fun testProvenTypeNotRejectedBy415FromApiCode() {
-        val action = upload(json)
+        val action = post(json)
         val body = body(action)
         body.selectContentType(json)
 
-        //eg, a 422 on a file of the wrong kind proves JSON was read by the endpoint
+        //eg, a 422 on invalid data proves JSON was read by the endpoint
         service.reportResponse(action, 422)
         service.reportResponse(action, 415)
 
@@ -138,11 +152,11 @@ class BodyContentTypeServiceTest {
 
     @Test
     fun testRejectionLiftedOnceProven() {
-        val action = upload(json)
+        val action = post(json)
         val body = body(action)
         body.selectContentType(json)
 
-        //eg, first call sent a file the API code rejects with a 415
+        //eg, first call sent data the API code rejects with a 415
         service.reportResponse(action, 415)
         assertFalse(service.allowedContentTypes(action, body).contains(json))
 
@@ -152,7 +166,7 @@ class BodyContentTypeServiceTest {
 
     @Test
     fun testStatusesBeforeContentTypeCheckProveNothing() {
-        val action = upload(json)
+        val action = post(json)
         val body = body(action)
         body.selectContentType(json)
 
@@ -164,7 +178,7 @@ class BodyContentTypeServiceTest {
 
     @Test
     fun testNotContentTypeGene() {
-        val action = upload(json)
+        val action = post(json)
         val other = body(action).primaryGene()
         assertTrue(service.canMutate(other))
         assertFalse(service.mutate(other))

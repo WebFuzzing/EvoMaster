@@ -8,10 +8,12 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 
 /**
- * File uploads whose schema does not declare multipart/form-data, so a 200 is only reached if
+ * Endpoints whose schema does not declare multipart/form-data, so a 200 is only reached if
  * multipart is tried anyway:
  *
- *  - /json is declared as JSON, and other types get a 415, from which the search learns to use another type;
+ *  - /json is declared as JSON, but with a `format: binary` property, so multipart is an option as well;
+ *  - /noconsumes is like /json, but JSON gets a 500 instead of a 415;
+ *  - /text is declared as JSON with no file, so multipart is only tried after learning from the 415s;
  *  - /any is declared as any type, which for an object is a choice between JSON and multipart;
  *  - /image is like /json, but its code also answers 415 to multipart when the file is not a PNG,
  *    which must not stop multipart from being used.
@@ -41,6 +43,10 @@ class UndeclaredMultipartEMTest : SpringTestBase() {
             assertTrue(solution.individuals.size >= 1)
 
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/undeclared/json", null)
+            assertHasAtLeastOne(solution, HttpVerb.POST, 500, "/api/undeclared/noconsumes", null)
+            assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/undeclared/noconsumes", null)
+            assertHasAtLeastOne(solution, HttpVerb.POST, 415, "/api/undeclared/text", null)
+            assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/undeclared/text", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/undeclared/any", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/undeclared/image", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 415, "/api/undeclared/image", "not a png")

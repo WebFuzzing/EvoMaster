@@ -87,6 +87,7 @@ class BodyParam(gene: Gene,
 
     /**
      * Options to use as long as none of them gets a 415. The other values of [contentTypeGene] are fallbacks.
+     * Besides the types in the schema, it has multipart if there is any file in [parts].
      */
     val declaredContentTypes: List<String>
 
@@ -161,6 +162,14 @@ class BodyParam(gene: Gene,
                  If no info, we just try with JSON
              */
             options.add(CONTENT_TYPE_JSON)
+        }
+
+        if (isObject && parts.values.any { it.isFile } && options.none { isContentTypeMultipartForm(it) }) {
+            /*
+                A `format: binary` property is most likely a file upload, for which other types might be wrongly declared.
+                Cannot rely on a 415 to find it out, eg Spring answers 500 to a JSON if `consumes` is not specified.
+             */
+            options.add(CONTENT_TYPE_MULTIPART)
         }
 
         return options.distinct()
