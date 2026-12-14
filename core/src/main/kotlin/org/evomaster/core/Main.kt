@@ -628,10 +628,10 @@ class Main {
                     McpBlackBoxModule(false)
                 }
 
-                EMConfig.ProblemType.ASYNCAPI -> {
-                    //one module for both modes: the driver is needed either way, see EMConfig.usesDriver
-                    AsyncApiModule()
-                }
+//                EMConfig.ProblemType.ASYNCAPI -> {
+//                    //one module for both modes: the driver is needed either way, see EMConfig.usesDriver
+//                    AsyncApiModule()
+//                }
 
                 //this should never happen, unless we add new type and forget to add it here
                 else -> throw IllegalStateException("Unrecognized problem type: ${config.problemType}")
