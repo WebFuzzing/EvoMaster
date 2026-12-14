@@ -300,37 +300,37 @@ open class GeneRegexEcma262VisitorTest : RegexTestTemplate(){
 
     @Test
     fun testCanSampleInSimpleDisjunction(){
-        checkCanSample("a|b", listOf("a", "b"), 500)
+        checkCanSample("^a$|^b$", listOf("a", "b"), 500)
     }
 
     @Test
     fun testCanSampleIn2Disjunction(){
-        checkCanSample("a|b|c", listOf("a", "b", "c"), 500)
+        checkCanSample("^a$|^b$|^c$", listOf("a", "b", "c"), 500)
     }
 
     @Test
     fun testCanSamplePair(){
-        checkCanSample("(a|b)(c|d)", listOf("ac", "ad", "bc", "bd"), 500)
+        checkCanSample("^(a|b)(c|d)$", listOf("ac", "ad", "bc", "bd"), 500)
     }
 
     @Test
     fun testCanSamplePairIgnoreCase(){
-        checkCanSample("(a|A)(b|B)", listOf("ab", "aB", "Ab", "AB"), 500)
+        checkCanSample("^(a|A)(b|B)$", listOf("ab", "aB", "Ab", "AB"), 500)
     }
 
     @Test
     fun testCanSampleEQPairIgnoreCase(){
-        checkCanSample("(e|E)(q|Q)", listOf("eq", "eQ", "Eq", "EQ"), 500)
+        checkCanSample("^(e|E)(q|Q)$", listOf("eq", "eQ", "Eq", "EQ"), 500)
     }
 
     @Test
     fun testCanSampleWhenPrefix(){
-        checkCanSample("x(a|b|c)", listOf("xa", "xb", "xc"), 500)
+        checkCanSample("^x(a|b|c)$", listOf("xa", "xb", "xc"), 500)
     }
 
     @Test
     fun testCanSampleSequence(){
-        checkCanSample("x(a|b)123(c|d)y", listOf("xa123cy","xb123cy","xa123dy","xb123dy"), 500)
+        checkCanSample("^x(a|b)123(c|d)y$", listOf("xa123cy","xb123cy","xa123dy","xb123dy"), 500)
     }
 
     @Test
@@ -364,7 +364,7 @@ open class GeneRegexEcma262VisitorTest : RegexTestTemplate(){
     open fun testControlLetterEscape(){
         checkSameAsJava("""cac!\cA\cG\cZ""")
         // The following escape sequences behave differently in Java and JavaScript.
-        checkCanSample("""\ca\cg\cz""","\u0001\u0007\u001A",10_000)
+        checkCanSample("""^\ca\cg\cz$""","\u0001\u0007\u001A",10_000)
     }
 
     @Test
@@ -374,7 +374,7 @@ open class GeneRegexEcma262VisitorTest : RegexTestTemplate(){
 
     @Test
     fun testComplementCompleteness(){
-        checkCanSample("""\D""", listOf("\u0000", "\uffff"), 1_000_000)
+        checkCanSample("""^\D$""", listOf("\u0000", "\uffff"), 1_000_000)
     }
 
     @Test
@@ -390,26 +390,26 @@ open class GeneRegexEcma262VisitorTest : RegexTestTemplate(){
         checkSameAsJava("""[\u00BB\u2019\u201D\u203A"'\u0002¹²³]""")
         checkSameAsJava("""[\D\d]""")
         checkSameAsJava("""[\x41\cA\n\u0000]""")
-        checkCanSample("""[\ca\cg\cz]""",listOf("\u0001", "\u0007", "\u001A"),10_000)
-        checkCanSample("""[\p{Pe}]""",listOf("P", "p", "e", "{", "}"),10_000)
+        checkCanSample("""^[\ca\cg\cz]$""",listOf("\u0001", "\u0007", "\u001A"),10_000)
+        checkCanSample("""^[\p{Pe}]$""",listOf("P", "p", "e", "{", "}"),10_000)
     }
 
     @Test
     open fun testJSExclusiveEscapes(){
         checkSameAsJava("^c$")
         checkSameAsJava("^cA$")
-        checkCanSample("""\a""", "a", 100)
-        checkCanSample("""[\c0]""", "\u0010", 100)
-        checkCanSample("""[\cP][\c0]""", "\u0010\u0010", 100)
-        checkCanSample("""[\c_]""", "\u001f", 100)
-        checkCanSample("""[\c*]""", listOf("\\", "c", "*"), 100)
-        checkCanSample("""\c""", "\\c", 100)
-        checkCanSample("""\c*""", listOf("\\", "\\c", "\\cc"), 100)
-        checkCanSample("""\c0""", "\\c0", 100)
-        checkCanSample("""\0\000""", "\u0000\u0000", 100)
-        checkCanSample("""\001\007""", "\u0001\u0007", 100)
-        checkCanSample("""\123\377""", "\u0053\u00ff", 100)
-        checkCanSample("""a[\bc]d""", "a\bd", 100)
+        checkCanSample("""^\a$""", "a", 100)
+        checkCanSample("""^[\c0]$""", "\u0010", 100)
+        checkCanSample("""^[\cP][\c0]$""", "\u0010\u0010", 100)
+        checkCanSample("""^[\c_]$""", "\u001f", 100)
+        checkCanSample("""^[\c*]$""", listOf("\\", "c", "*"), 100)
+        checkCanSample("""^\c$""", "\\c", 100)
+        checkCanSample("""^\c*$""", listOf("\\", "\\c", "\\cc"), 100)
+        checkCanSample("""^\c0$""", "\\c0", 100)
+        checkCanSample("""^\0\000$""", "\u0000\u0000", 100)
+        checkCanSample("""^\001\007$""", "\u0001\u0007", 100)
+        checkCanSample("""^\123\377$""", "\u0053\u00ff", 100)
+        checkCanSample("""^a[\bc]d$""", "a\bd", 100)
 
         assertEquals(listOf(CharacterRange(0x01.toChar(), 0x1A.toChar())), rangesOf("""^[\cA-\cZ]$"""))
         assertEquals(listOf(CharacterRange(0x08.toChar(), 0x09.toChar())), rangesOf("""^[\b-\t]$"""))

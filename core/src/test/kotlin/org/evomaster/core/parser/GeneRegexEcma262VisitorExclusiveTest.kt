@@ -19,7 +19,7 @@ class GeneRegexEcma262VisitorExclusiveTest : RegexTestTemplate() {
     fun testUnsatisfiableClassMakesItsAlternativeUnsatisfiable(){
         checkSamplesExactly("""^(a|[])$""", "a")
         checkSamplesExactly("""^(a|[^\s\S])$""", "a")
-        checkSamplesExactly("""^a$|[^\u0000-\uffff]""", "a")
+        checkSamplesExactly("""^a$|^[^\u0000-\uffff]$""", "a")
         checkSamplesExactly("""^([]|b|[^\d\D])$""", "b")
         checkSamplesExactly("""^((a|[])|b)$""", "a", "b")
         checkSamplesExactly("""^(a|[])b$""", "ab")

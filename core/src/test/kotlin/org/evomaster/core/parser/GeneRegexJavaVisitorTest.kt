@@ -182,7 +182,7 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
         checkSameAsJava("""[\V\p{Lower}\p{Upper}\W\d]""")
         checkSameAsJava("""[a\p{Pe}]""")
         checkSameAsJava("""[\u00BB\u2019\u201D\u203A"'\p{Pe}\u0002¹²³]""")
-        checkCanSample("""[a\p{Pe}b]""", ")", 1000)
+        checkCanSample("""^[a\p{Pe}b]$""", ")", 1000)
     }
 
     @Test
@@ -291,14 +291,14 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
     @Test
     fun testFlags(){
         checkSameAsJava("""[(?iu)(?sd:x)]""")
-        checkCanSample("""[(?iu)(?sd:x)]""", listOf("(", ")", "?", "i", "u", "s", "d", ":", "x"), 1000)
+        checkCanSample("""^[(?iu)(?sd:x)]$""", listOf("(", ")", "?", "i", "u", "s", "d", ":", "x"), 1000)
         checkSameAsJava("""(?i:)""")
         checkSameAsJava("""(?i:a.*[abc]+\w{1,3})""")
-        checkCanSample("""(?i:a)(?i:A)""", listOf("aa", "aA", "Aa", "AA"), 100)
+        checkCanSample("""^(?i:a)(?i:A)$""", listOf("aa", "aA", "Aa", "AA"), 100)
         checkSameAsJava("""(?i:\u00C2)""")
         checkSameAsJava("^((?i)@.+)$")
         checkSameAsJava("""(?iu:[\u03A1\u00C2]*)""")
-        checkCanSample("""(?iu:\u03A1\u00C2)""", listOf("\u03a1\u00c2", "\u03a1\u00e2", "\u03c1\u00c2", "\u03c1\u00e2"), 100)
+        checkCanSample("""^(?iu:\u03A1\u00C2)$""", listOf("\u03a1\u00c2", "\u03a1\u00e2", "\u03c1\u00c2", "\u03c1\u00e2"), 100)
         checkSameAsJava("^((?iu)@.+)$")
         checkSameAsJava("^(?iu)")
         checkSameAsJava("(?iu)")
@@ -313,7 +313,7 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
         checkSameAsJava("""(a|b|c)\1\1""")
         checkSameAsJava("""(?<randomName>a|b|c)\1\k<randomName>""")
         checkSameAsJava("""<>[(?<notAName>abc)]""")
-        checkCanSample("""[(?<notAName>abc)]""", "N", 100)
+        checkCanSample("""^[(?<notAName>abc)]$""", "N", 100)
         checkSameAsJava("""((A)(B(C)))\1\2\3\4""")
         checkSameAsJava("""(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)\10\11\12\120\120{3}""")
     }
@@ -566,11 +566,12 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
         checkSameAsJava("(a|b|#comment\nc)", commentsOn)
         checkSameAsJava("(?-x)( #notAComment)")
         checkSameAsJava("(?-x)( #notAComment)", commentsOn)
-        checkCanSample("(?x)(a|b|#comment\nc)", listOf("a", "b", "c"), 100)
+        checkCanSample("^(?x)(a|b|#comment\nc)$", listOf("a", "b", "c"), 100)
         checkSameAsJava("a\\ b +", commentsOn)
         checkSameAsJava("\\#a{1,3 #comment\n} ", commentsOn)
         checkSameAsJava("    ", commentsOn)
-        checkCanSample("(?x)a|#comment", listOf("a", ""), 100)
+        checkSameAsJava("(?x)a|#comment")
+        checkCanSample("^(?x)(a|#comment\n)$", listOf("a", ""), 100)
         checkSameAsJava("a(?x:b c(?-x: d )e f)g")
         checkSameAsJava("\\Q#not a comment\\E", commentsOn)
         checkSameAsJava("a b(?-x: c d(?x: e f)g h)i j", commentsOn)
@@ -579,7 +580,7 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
 
     @Test
     fun testUnicodeCharClassFlagImpliesUnicodeCase(){
-        checkCanSample("(?iU)Å", "å", 100)
+        checkCanSample("^(?iU)Å$", "å", 100)
     }
 
     @Test
@@ -685,7 +686,8 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
         checkSameAsJava("(?m)abc")
         checkSameAsJava("(?m)^abc$")
         checkSameAsJava("(?m)\\s^b")
-        checkCanSample("(?m)\\s^b", listOf("\nb", "\rb"), 500)
+        // anchor with \A and \z as multiline flag does not affect them
+        checkCanSample("(?m)\\A\\s^b\\z", listOf("\nb", "\rb"), 500)
         checkSameAsJava("(?m)x?((^z)y)")
         checkSameAsJava("(?m)abc\\s^def\$\\sghi")
         assertThrows<AssertionError> { checkSameAsJava("(?m)a^b") }
@@ -731,11 +733,11 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
         checkSameAsJava("(?s)^\\Z.{0,1}")
         checkSameAsJava("(?s)^\\Z(.*)")
         checkSameAsJava("(?sd)^\\Z.*")
-        checkCanSample("(?sd)^\\Z.*", listOf("", "\n"), 1000)
-        assertThrows<AssertionError> { checkCanSample("(?sd)^\\Z.*", listOf("\r", "\u0085", "\u2028", "\u2029", "\r\n"), 1000) }
-        checkSameAsJava("(?s)^\\Z.*")
-        checkCanSample("(?s)^\\Z.*", listOf("", "\n", "\r", "\u0085", "\u2028", "\u2029", "\r\n"), 1000)
-        checkCanSample("(?s)^\\Z(.?){5}", listOf("", "\n", "\r", "\u0085", "\u2028", "\u2029", "\r\n"), 1000)
+        checkCanSample("(?sd)^\\Z.*$", listOf("", "\n"), 1000)
+        assertThrows<AssertionError> { checkCanSample("(?sd)^\\Z.*$", listOf("\r", "\u0085", "\u2028", "\u2029", "\r\n"), 1000) }
+        checkSameAsJava("(?s)^\\Z.*$")
+        checkCanSample("(?s)^\\Z.*$", listOf("", "\n", "\r", "\u0085", "\u2028", "\u2029", "\r\n"), 1000)
+        checkCanSample("(?s)^\\Z(.?){5}$", listOf("", "\n", "\r", "\u0085", "\u2028", "\u2029", "\r\n"), 1000)
     }
 
     @Test
