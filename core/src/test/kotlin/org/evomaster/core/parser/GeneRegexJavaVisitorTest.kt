@@ -656,6 +656,22 @@ class GeneRegexJavaVisitorTest : GeneRegexEcma262VisitorTest() {
     }
 
     @Test
+    fun testTextAroundTheValue() {
+        checkSameAsJava("(?<=x)a")
+        checkSameAsJava("a(?=bc)")
+        checkSameAsJava("(?<=ab)c(?=de)")
+        checkSameAsJava("a\\B")
+        checkSameAsJava("\\bfoo\\b")
+        checkSameAsJava("(?<=ThisIsATest)ThisIsRealText(?=ThisIsAnotherTest)")
+    }
+
+    @Test
+    fun testQuantifierThatCannotTakeAllOfWhatIsRequired() {
+        checkSameAsJava("x{0,3}(?<=xxxxx)a")
+        checkSameAsJava("^(?=xxxxx)x{0,3}")
+    }
+
+    @Test
     fun testStartAndEndOfInput() {
         checkSameAsJava("""\Aabc""")
         checkSameAsJava("""abc\z""")

@@ -3,6 +3,7 @@ package org.evomaster.core.parser
 import org.evomaster.core.Lazy
 import org.evomaster.core.search.gene.Gene
 import org.evomaster.core.search.gene.regex.*
+import org.evomaster.core.search.gene.utils.RxGeneUtils
 import org.evomaster.core.utils.CharacterRange
 import org.evomaster.core.utils.MultiCharacterRange
 import org.evomaster.core.utils.ParsedFlagExpression
@@ -214,7 +215,20 @@ class GeneRegexJavaVisitor(val sourceRegex: String, val externalRegexFlags: Rege
             throw IllegalStateException("Regex is unsatisfiable.")
         }
 
-        val disjList = DisjunctionListRxGene(satisfiableDisjunctions)
+        val baseList = DisjunctionListRxGene(satisfiableDisjunctions)
+
+        val couldHavePrefix = !RxGeneUtils.isStartAnchored(baseList)
+        val couldHavePostfix = !RxGeneUtils.isEndAnchored(baseList)
+        val disjList = if (!couldHavePrefix && !couldHavePostfix) {
+            baseList
+        } else {
+            // make a new disjList with the surrounding text genes (if not anchored)
+            val terms = mutableListOf<Gene>()
+            if (couldHavePrefix) terms.add(SurroundingTextRxGene("prefix"))
+            terms.add(baseList)
+            if (couldHavePostfix) terms.add(SurroundingTextRxGene("postfix"))
+            DisjunctionListRxGene(listOf(DisjunctionRxGene("disj", terms, matchStart = true, matchEnd = true)))
+        }
 
         // we remove the <EOF> token from end of the string to store as sourceRegex
         val gene = RegexGene(
