@@ -192,28 +192,29 @@ jobs:
           #These metrics occupy very little space, increasing the retention so they are not lost if nothing is merged to master in a while
           retention-days: 90
 
-  base-build-mac:
-    runs-on: macos-latest
-    needs: setup
-    # macOS runners are often unavailable, so this only runs on master
-    if: needs.setup.outputs.debug == 'false' && github.ref == 'refs/heads/master'
-    steps:
-      - uses: actions/checkout@v6
-      - name: Setup JDK ${{env.release-jdk}}
-        uses: actions/setup-java@v5
-        with:
-          distribution: ${{env.java-distribution}}
-          java-version: ${{env.release-jdk}}
-      - name: Cache Maven packages
-        uses: actions/cache@v5
-        with:
-          path: ~/.m2
-          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
-          restore-keys: ${{ runner.os }}-m2
-      - name: Build with Maven
-        run: mvn clean verify -DskipTests
-        env:
-          CI_env: GithubAction
+### Giving up on macos-latest, it is never available on GA
+#  base-build-mac:
+#    runs-on: macos-latest
+#    needs: setup
+#    # macOS runners are often unavailable, so this only runs on master
+#    if: needs.setup.outputs.debug == 'false' && github.ref == 'refs/heads/master'
+#    steps:
+#      - uses: actions/checkout@v6
+#      - name: Setup JDK ${{env.release-jdk}}
+#        uses: actions/setup-java@v5
+#        with:
+#          distribution: ${{env.java-distribution}}
+#          java-version: ${{env.release-jdk}}
+#      - name: Cache Maven packages
+#        uses: actions/cache@v5
+#        with:
+#          path: ~/.m2
+#          key: ${{ runner.os }}-m2-v3-${{ hashFiles('**/pom.xml') }}
+#          restore-keys: ${{ runner.os }}-m2
+#      - name: Build with Maven
+#        run: mvn clean verify -DskipTests
+#        env:
+#          CI_env: GithubAction
 
   base-build-windows:
     runs-on: windows-latest
@@ -264,33 +265,34 @@ jobs:
           retention-days: ${{env.retention-days}}
           if-no-files-found: error
 
-  installer-for-osx:
-    needs: full-build-base
-    runs-on: macos-latest
-    # macOS runners are often unavailable, so this only runs on master
-    if: github.ref == 'refs/heads/master'
-    steps:
-      - uses: actions/checkout@v6
-      - name: Setup JDK ${{env.release-jdk}}
-        uses: actions/setup-java@v5
-        with:
-          distribution: ${{env.java-distribution}}
-          java-version: ${{env.release-jdk}}
-      - name: Download fat jar
-        uses: actions/download-artifact@v8
-        with:
-          name: evomaster.jar
-          path: core/target
-      - name: Build installation file
-        shell: bash
-        run: bash makeExecutable.sh OSX
-      - name: Upload installation file
-        uses: actions/upload-artifact@v7
-        with:
-          name: evomaster.dmg
-          path: release/evomaster-${{env.evomaster-version}}.dmg
-          retention-days: ${{env.retention-days}}
-          if-no-files-found: error
+### Giving up on macos-latest, it is never available on GA
+#  installer-for-osx:
+#    needs: full-build-base
+#    runs-on: macos-latest
+#    # macOS runners are often unavailable, so this only runs on master
+#    if: github.ref == 'refs/heads/master'
+#    steps:
+#      - uses: actions/checkout@v6
+#      - name: Setup JDK ${{env.release-jdk}}
+#        uses: actions/setup-java@v5
+#        with:
+#          distribution: ${{env.java-distribution}}
+#          java-version: ${{env.release-jdk}}
+#      - name: Download fat jar
+#        uses: actions/download-artifact@v8
+#        with:
+#          name: evomaster.jar
+#          path: core/target
+#      - name: Build installation file
+#        shell: bash
+#        run: bash makeExecutable.sh OSX
+#      - name: Upload installation file
+#        uses: actions/upload-artifact@v7
+#        with:
+#          name: evomaster.dmg
+#          path: release/evomaster-${{env.evomaster-version}}.dmg
+#          retention-days: ${{env.retention-days}}
+#          if-no-files-found: error
 
   installer-for-debian:
     needs: full-build-base
@@ -362,7 +364,8 @@ jobs:
       fail-fast: false
       matrix:
         # main build is already on ubuntu-latest
-        os: [windows-latest, macos-latest]
+        ### Giving up on macos-latest, it is never available on GA
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     needs: setup
     # macOS runners are often unavailable, so this only runs on master
@@ -396,7 +399,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        ### Giving up on macos-latest, it is never available on GA
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     needs: setup
     # macOS runners are often unavailable, so this only runs on master
