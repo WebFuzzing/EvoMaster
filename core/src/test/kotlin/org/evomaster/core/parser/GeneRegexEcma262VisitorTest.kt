@@ -404,7 +404,7 @@ open class GeneRegexEcma262VisitorTest : RegexTestTemplate(){
         checkCanSample("""[\c_]""", "\u001f", 100)
         checkCanSample("""[\c*]""", listOf("\\", "c", "*"), 100)
         checkCanSample("""\c""", "\\c", 100)
-        checkCanSample("""\c*""", "\\c*", 100)
+        checkCanSample("""\c*""", listOf("\\", "\\c", "\\cc"), 100)
         checkCanSample("""\c0""", "\\c0", 100)
         checkCanSample("""\0\000""", "\u0000\u0000", 100)
         checkCanSample("""\001\007""", "\u0001\u0007", 100)

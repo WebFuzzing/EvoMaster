@@ -180,12 +180,20 @@ CharacterEscape
  ;
 
 fragment ControlLetterEscape
- // This handles both control letter escapes (\ca, \cZ, etc.) and literal interpretations of \c.
- // As in JS: "\c" + [^a-zA-Z]? is taken literally as "\c" + [^a-zA-Z]? outside charclasses
- // while "\c" + [^a-zA-Z0-9_]? is taken literally as "\c" + [^a-zA-Z0-9_]? within charclasses.
- // Therefore, as all characters following "\c" (or none) are permitted we accept "\c" + .? here
- // and handle each case in visitor.
- : 'c' .?   // matches \c, \c<anything>
+ // \cX where X is a letter. For the other cases, see ClassControlEscape and LiteralBackslashBefore_c.
+ : 'c' [a-zA-Z]
+ ;
+
+ClassControlEscape
+ // \cX where X is a digit or an underscore is a control escape, but only within a class.
+ : SLASH 'c' [0-9_] {inClass}?
+ ;
+
+LiteralBackslashBefore_c
+ // A backslash before a c that is not a control escape is just a backslash, and the c is a normal character.
+ // For example, \c* is a backslash followed by c*, and \c0* is a backslash and a c followed by 0*, so quantifiers
+ // apply only to the last character. Defined before SLASH, which would otherwise take priority as a token.
+ : SLASH {_input.LA(1) == 'c'}?
  ;
 
 fragment ControlEscape
@@ -217,6 +225,8 @@ patternCharacter
  // These are also allowed as literals when no matching pair exists
  | BRACE_close
  | BRACKET_close
+ // a backslash before a c that is not a control escape
+ | LiteralBackslashBefore_c
  ;
 
 
@@ -259,12 +269,14 @@ classAtomNoDash
  | BaseChar
  | DecimalDigit
  | COMMA | COLON | CARET | DOLLAR | DOT | STAR | PLUS | QUESTION
- | PAREN_open | PAREN_close | BRACKET_open | BRACE_open | BRACE_close | OR;
+ | PAREN_open | PAREN_close | BRACKET_open | BRACE_open | BRACE_close | OR
+ | LiteralBackslashBefore_c;
 
 
 classEscape
  : CharacterClassEscape
  | CharacterEscape
+ | ClassControlEscape
  | LowerCaseBEscape
  ;
 
