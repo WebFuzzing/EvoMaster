@@ -4,6 +4,7 @@ import org.evomaster.core.problem.rest.data.MinimalFiles
 import org.evomaster.core.problem.util.HttpWsUtil
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.problem.api.param.Param
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_ANY
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_FORM
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_JSON
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_MULTIPART
@@ -54,14 +55,9 @@ class BodyParam(gene: Gene,
                  */
                 val parts: Map<String, PartMeta> = mapOf(),
                 /**
-                 * Whether to add JSON, x-www-form-urlencoded and multipart (if [parts]) as extra options,
-                 * to try only once the declared ones get a 415
+                 * In a copy, [typeGene] already has the options to use
                  */
-                withFallbackContentTypes: Boolean = false,
-                /**
-                 * Only for copies, as then [typeGene] already has the processed options
-                 */
-                declaredForCopy: List<String>? = null
+                isCopy: Boolean = false
 ) : Param("body", gene) {
 
     companion object {
@@ -71,8 +67,6 @@ class BodyParam(gene: Gene,
         const val DEFAULT_BOUNDARY = "EvoMasterBoundary7f3a"
 
         private const val CRLF = "\r\n"
-
-        private const val ANY_TYPE = "*/*"
     }
 
     constructor(genes: List<Gene>) : this(genes[0], genes[1] as EnumGene<String>, genes[2] as CustomMutationRateGene<BooleanGene>?){
@@ -86,10 +80,10 @@ class BodyParam(gene: Gene,
     val notSupportedContentTypes : List<String>
 
     /**
-     * Options to use as long as none of them gets a 415. The other values of [contentTypeGene] are fallbacks.
-     * Besides the types in the schema, it has multipart if there is any file in [parts].
+     * If set, used instead of [contentTypeGene], when all its options got a 415.
+     * Not a gene, so that nothing changes in the search as long as a declared type works.
      */
-    val declaredContentTypes: List<String>
+    var fallbackContentType: String? = null
 
     /**
      * This is to handle a very common bug in few Java REST frameworks.
@@ -100,19 +94,42 @@ class BodyParam(gene: Gene,
 
     init {
 
-        val isObject = isObjectBody()
+        //with parts, */* is handled as JSON or multipart
+        notSupportedContentTypes = typeGene.values
+            .filter { !isSupportedType(it) && !(it == CONTENT_TYPE_ANY && hasObjectParts()) }
 
-        //with an object, */* is handled as JSON or multipart
-        notSupportedContentTypes = typeGene.values.filter { !isSupportedType(it) && !(isObject && it == ANY_TYPE) }
+        val options = typeGene.values
+            //.filter { isSupportedType(it) } //not supported will be treated as TEXT, to avoid useless 415 requests
+            .filter {it != CONTENT_TYPE_ANY} //this makes no sense as content-type, but it looks like might happen when wrong V2
+                                  //is converted to V3
+            .toMutableList()
 
-        declaredContentTypes = declaredForCopy ?: declaredOptions(typeGene.values, isObject)
 
-        val options = if (declaredForCopy != null) {
-            typeGene.values
-        } else if (withFallbackContentTypes) {
-            declaredContentTypes + fallbackOptions(isObject)
-        } else {
-            declaredContentTypes
+        if(!isCopy && typeGene.values.any { isContentTypeMultipartForm(it) }){
+                /*
+                    This is tricky... we have seen cases in V2 in which formData without an explicit
+                    application/x-www-form-urlencoded  turns by V3 parser into a multipart/form-data.
+                    This was a major issue that happened for features-service when updating parser
+                    from V2 to V3.
+                    So, urlencoded is added as an extra option, and the search decides which one works.
+                 */
+                options.add(CONTENT_TYPE_FORM)
+        }
+
+        if(options.isEmpty()){
+            /*
+                 If no info, we just try with JSON
+             */
+            options.add(CONTENT_TYPE_JSON)
+        }
+
+        if(hasObjectParts() && options.none { isContentTypeMultipartForm(it) }
+            && (typeGene.values.contains(CONTENT_TYPE_ANY) || parts.values.any { it.isFile })){
+            /*
+                Multipart might be expected even if not declared, especially for files.
+                Cannot rely on a 415 to find it out, eg Spring answers 500 to a JSON if `consumes` is not specified.
+             */
+            options.add(CONTENT_TYPE_MULTIPART)
         }
 
         contentTypeGene = EnumGene(typeGene.name, options, typeGene.index)
@@ -130,84 +147,26 @@ class BodyParam(gene: Gene,
         addChild(contentRemoveQuotesGene)
     }
 
-    private fun isObjectBody() = primaryGene().getWrappedGene(ObjectGene::class.java) != null
+    private fun hasObjectParts() = parts.isNotEmpty() && isObject()
 
-    private fun declaredOptions(values: List<String>, isObject: Boolean): List<String> {
+    private fun isObject() = primaryGene().getWrappedGene(ObjectGene::class.java) != null
 
-        val options = values
-            //.filter { isSupportedType(it) } //not supported will be treated as TEXT, to avoid useless 415 requests
-            .filter { it != ANY_TYPE } //this makes no sense as content-type, but it looks like might happen when wrong V2
-                                       //is converted to V3
-            .toMutableList()
-
-        if (values.any { isContentTypeMultipartForm(it) }) {
-            /*
-                This is tricky... we have seen cases in V2 in which formData without an explicit
-                application/x-www-form-urlencoded  turns by V3 parser into a multipart/form-data.
-                This was a major issue that happened for features-service when updating parser
-                from V2 to V3.
-                So, urlencoded is added as an extra option, and the search decides which one works.
-             */
-            options.add(CONTENT_TYPE_FORM)
-        }
-
-        if (values.contains(ANY_TYPE) && isObject) {
-            //any type is accepted, so let the search choose between JSON and multipart
-            options.add(CONTENT_TYPE_JSON)
-            if (parts.isNotEmpty()) options.add(CONTENT_TYPE_MULTIPART)
-        }
-
-        if (options.isEmpty()) {
-            /*
-                 If no info, we just try with JSON
-             */
-            options.add(CONTENT_TYPE_JSON)
-        }
-
-        if (isObject && parts.values.any { it.isFile } && options.none { isContentTypeMultipartForm(it) }) {
-            /*
-                A `format: binary` property is most likely a file upload, for which other types might be wrongly declared.
-                Cannot rely on a 415 to find it out, eg Spring answers 500 to a JSON if `consumes` is not specified.
-             */
-            options.add(CONTENT_TYPE_MULTIPART)
-        }
-
-        return options.distinct()
-    }
-
-    //form and multipart only make sense for objects
-    private fun fallbackOptions(isObject: Boolean): List<String> {
-        val options = mutableListOf(CONTENT_TYPE_JSON)
-        if (isObject) {
-            options.add(CONTENT_TYPE_FORM)
-            if (parts.isNotEmpty()) options.add(CONTENT_TYPE_MULTIPART)
-        }
-        return options
-    }
+    /**
+     * Types to try when all the options in [contentTypeGene] got a 415. Form and multipart need an object.
+     */
+    fun possibleFallbackContentTypes(): List<String> = listOfNotNull(
+        CONTENT_TYPE_JSON,
+        CONTENT_TYPE_FORM.takeIf { isObject() },
+        CONTENT_TYPE_MULTIPART.takeIf { hasObjectParts() }
+    )
 
     fun isJsonString() : Boolean{
         return isJson() && primaryGene().getWrappedGene(StringGene::class.java) != null
     }
 
     override fun copyContent(): Param {
-        return BodyParam(
-            primaryGene().copy(),
-            contentTypeGene.copy() as EnumGene<String>,
-            contentRemoveQuotesGene.copy() as CustomMutationRateGene<BooleanGene>,
-            parts,
-            declaredForCopy = declaredContentTypes
-        )
-    }
-
-    /**
-     * Selected value of [contentTypeGene], as it is, ie, not trimmed
-     */
-    fun selectedContentType(): String = contentTypeGene.values[contentTypeGene.index]
-
-    fun selectContentType(type: String) {
-        val i = contentTypeGene.values.indexOf(type)
-        if (i < 0) throw IllegalArgumentException("Not an option for content type: $type")
-        contentTypeGene.index = i
+        return BodyParam(primaryGene().copy(), contentTypeGene.copy() as EnumGene<String>, contentRemoveQuotesGene.copy() as CustomMutationRateGene<BooleanGene>, parts, isCopy = true)
+            .also { it.fallbackContentType = fallbackContentType }
     }
 
     override fun seeGenes() = listOf(primaryGene(), contentTypeGene, contentRemoveQuotesGene)
@@ -215,7 +174,7 @@ class BodyParam(gene: Gene,
     /**
      * Selected media type, without parameters. For the header value, see [contentTypeHeader]
      */
-    fun contentType() = contentTypeGene.getValueAsRawString().trim()
+    fun contentType() = (fallbackContentType ?: contentTypeGene.getValueAsRawString()).trim()
 
     /**
      * Value of the Content-Type header, ie, including the boundary for multipart

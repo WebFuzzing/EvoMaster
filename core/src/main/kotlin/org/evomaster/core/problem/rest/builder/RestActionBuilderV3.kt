@@ -826,16 +826,10 @@ object RestActionBuilderV3 {
         val isJsonPatch = options.enableJsonPatchSupport &&
                 verb == HttpVerb.PATCH && bodies.keys.any { it.contains("json-patch", ignoreCase = true) }
 
-        /*
-            Parts are computed also when multipart is not declared, as it is a fallback if declared types get a 415.
-            Eg, a file upload declared as JSON or any type, with `format: binary` properties.
-         */
         val multipart = if (options.enableMultipartFormDataSupport) {
             resolveMultipartSchema(bodies, schemaHolder, currentSchema, messages)
-                ?: resolveObjectSchema(obj, schemaHolder, currentSchema, messages)
         } else null
         val multipartParts = multipart?.let { extractMultipartParts(it.first, it.second, messages) } ?: mapOf()
-        val isMultipartDeclared = bodies.keys.any { HttpWsUtil.isContentTypeMultipartForm(it) }
 
         val name: String
         var gene: Gene
@@ -869,11 +863,12 @@ object RestActionBuilderV3 {
                 // Pre-feature behaviour: the body gene was unconditionally named "body"
                 name = "body"
             }
-            val useMultipartGene = multipart != null && multipartParts.isNotEmpty()
-                    && (isMultipartDeclared || multipartParts.values.any { it.isFile })
-            gene = if (useMultipartGene) {
+            //files are built as such also if multipart is not declared
+            val useMultipartGene = multipartParts.values.any { it.isFile }
+                    || (multipartParts.isNotEmpty() && bodies.keys.any { HttpWsUtil.isContentTypeMultipartForm(it) })
+            gene = if (multipart != null && useMultipartGene) {
                 //each part built directly, file parts with the minimal files of their type
-                createMultipartGene(name, multipart!!.second, multipartParts, schemaHolder, currentSchema, options, messages)
+                createMultipartGene(name, multipart.second, multipartParts, schemaHolder, currentSchema, options, messages)
             } else {
                 getGene(name, obj.schema, schemaHolder, currentSchema, referenceClassDef = null, options = options, messages = messages, examples = examples)
             }
@@ -885,7 +880,7 @@ object RestActionBuilderV3 {
 
         val contentTypeGene = EnumGene<String>(RestGeneSpecialNames.CONTENT_TYPE.name, bodies.keys)
 
-        val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts, withFallbackContentTypes = !isJsonPatch)
+        val bodyParam = BodyParam(gene, contentTypeGene, parts = multipartParts)
             .apply { this.description = description }
 
         val ns = bodyParam.notSupportedContentTypes
@@ -898,7 +893,8 @@ object RestActionBuilderV3 {
     }
 
     /**
-     * The multipart/form-data media type of the body, with its schema ($ref resolved), if any
+     * The multipart/form-data media type of the body, with its schema ($ref resolved).
+     * If not declared, the first one with properties is used, as multipart might still be what the API expects.
      */
     private fun resolveMultipartSchema(
         bodies: Map<String, MediaType>,
@@ -906,33 +902,14 @@ object RestActionBuilderV3 {
         currentSchema: SchemaOpenAPI,
         messages: MutableList<String>
     ): Pair<MediaType, Schema<*>>? {
-        val multipart = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value ?: return null
-        return resolveSchema(multipart, schemaHolder, currentSchema, messages)
-    }
-
-    /**
-     * The given media type with its schema ($ref resolved), if it is an object with properties
-     */
-    private fun resolveObjectSchema(
-        mediaType: MediaType,
-        schemaHolder: RestSchema,
-        currentSchema: SchemaOpenAPI,
-        messages: MutableList<String>
-    ): Pair<MediaType, Schema<*>>? =
-        resolveSchema(mediaType, schemaHolder, currentSchema, messages)
-            ?.takeIf { !it.second.properties.isNullOrEmpty() }
-
-    private fun resolveSchema(
-        mediaType: MediaType,
-        schemaHolder: RestSchema,
-        currentSchema: SchemaOpenAPI,
-        messages: MutableList<String>
-    ): Pair<MediaType, Schema<*>>? {
-        val rawSchema = mediaType.schema ?: return null
+        val declared = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value
+        val multipart = declared ?: bodies.values.first()
+        val rawSchema = multipart.schema ?: return null
         val ref = rawSchema.`$ref`
         val schema = if (ref == null) rawSchema
             else SchemaUtils.getReferenceSchema(schemaHolder, currentSchema, ref, messages) ?: return null
-        return Pair(mediaType, schema)
+        if (declared == null && schema.properties.isNullOrEmpty()) return null
+        return Pair(multipart, schema)
     }
 
     /**

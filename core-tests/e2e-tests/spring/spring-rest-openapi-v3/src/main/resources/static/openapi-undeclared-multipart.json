@@ -10,25 +10,6 @@
     }
   ],
   "paths": {
-    "/api/undeclared/json": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Upload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/undeclared/noconsumes": {
       "post": {
         "requestBody": {

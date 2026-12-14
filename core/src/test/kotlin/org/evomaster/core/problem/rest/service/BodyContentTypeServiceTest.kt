@@ -8,6 +8,9 @@ import org.evomaster.core.problem.rest.data.RestCallAction
 import org.evomaster.core.problem.rest.data.RestPath
 import org.evomaster.core.problem.rest.param.BodyParam
 import org.evomaster.core.problem.rest.param.PartMeta
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_FORM
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_JSON
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_MULTIPART
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.collection.EnumGene
 import org.evomaster.core.search.gene.string.StringGene
@@ -17,10 +20,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class BodyContentTypeServiceTest {
-
-    private val json = "application/json"
-    private val form = "application/x-www-form-urlencoded"
-    private val multipart = "multipart/form-data"
 
     private lateinit var service: BodyContentTypeService
 
@@ -36,13 +35,11 @@ class BodyContentTypeServiceTest {
         service = injector.getInstance(BodyContentTypeService::class.java)
     }
 
-    private fun post(declared: String, isFile: Boolean = false): RestCallAction {
-        val gene = ObjectGene("body", listOf(StringGene("data")))
+    private fun post(vararg declared: String = arrayOf(CONTENT_TYPE_JSON)): RestCallAction {
         val body = BodyParam(
-            gene,
-            EnumGene("contentType", listOf(declared)),
-            parts = mapOf("data" to PartMeta(isFile = isFile)),
-            withFallbackContentTypes = true
+            ObjectGene("body", listOf(StringGene("data"))),
+            EnumGene("contentType", declared.toList()),
+            parts = mapOf("data" to PartMeta(isFile = false))
         )
         return RestCallAction("POST:/data", HttpVerb.POST, RestPath("/data"), mutableListOf(body))
     }
@@ -50,137 +47,100 @@ class BodyContentTypeServiceTest {
     private fun body(action: RestCallAction) = action.parameters.first { it is BodyParam } as BodyParam
 
     @Test
-    fun testOnlyDeclaredWhenNo415() {
-        val action = post(json)
-        val body = body(action)
-
-        assertEquals(listOf(json, form, multipart).sorted(), body.contentTypeGene.values)
-        assertEquals(listOf(json), service.allowedContentTypes(action, body))
-        assertFalse(service.canMutate(body.contentTypeGene))
-
-        body.selectContentType(multipart)
+    fun testNothingChangesWithout415() {
+        //default must be the declared one, as it is what is used when seeding tests
+        val action = post(CONTENT_TYPE_FORM)
         service.repair(action)
-        assertEquals(json, body.selectedContentType())
+
+        assertEquals(CONTENT_TYPE_FORM, body(action).contentType())
+        assertFalse(service.canMutate(body(action).contentTypeGene))
     }
 
     @Test
-    fun testFallbacksWhenDeclaredGet415() {
-        val action = post(json)
-        val body = body(action)
-        body.selectContentType(json)
+    fun testFallbacksOneByOneUntilNoneLeft() {
+        val action = post()
+        val used = mutableSetOf<String>()
 
-        service.reportResponse(action, 415)
-
-        assertEquals(setOf(form, multipart), service.allowedContentTypes(action, body).toSet())
-        assertTrue(service.canMutate(body.contentTypeGene))
-        service.repair(action)
-        assertNotEquals(json, body.selectedContentType())
-    }
-
-    @Test
-    fun testAnyTypeObjectIsJsonOrMultipart() {
-        val action = post("*/*")
-        val body = body(action)
-
-        assertEquals(setOf(json, multipart), body.declaredContentTypes.toSet())
-
-        body.selectContentType(json)
-        service.reportResponse(action, 415)
-
-        assertEquals(listOf(multipart), service.allowedContentTypes(action, body))
-        //a single value left, so nothing to mutate to once selected
-        service.repair(action)
-        assertEquals(multipart, body.selectedContentType())
-        assertFalse(service.canMutate(body.contentTypeGene))
-        assertTrue(service.mutate(body.contentTypeGene))
-        assertEquals(multipart, body.selectedContentType())
-    }
-
-    @Test
-    fun testJsonWithFileTriesMultipartEvenWithout415() {
-        val action = post(json, isFile = true)
-        val body = body(action)
-        body.selectContentType(json)
-
-        //eg, Spring when a JSON is sent to an upload with no `consumes`
-        service.reportResponse(action, 500)
-
-        assertEquals(setOf(json, multipart), service.allowedContentTypes(action, body).toSet())
-        assertTrue(service.mutate(body.contentTypeGene))
-        assertEquals(multipart, body.selectedContentType())
-    }
-
-    @Test
-    fun testNoRestrictionWhenAllRejected() {
-        val action = post(json)
-        val body = body(action)
-
-        body.contentTypeGene.values.forEach {
-            body.selectContentType(it)
+        repeat(3) {
+            used.add(body(action).contentType())
             service.reportResponse(action, 415)
+            service.repair(action)
         }
 
-        assertEquals(body.contentTypeGene.values, service.allowedContentTypes(action, body))
+        assertEquals(setOf(CONTENT_TYPE_JSON, CONTENT_TYPE_FORM, CONTENT_TYPE_MULTIPART), used)
+        //all rejected, so back to the declared one
+        assertEquals(CONTENT_TYPE_JSON, body(action).contentType())
     }
 
     @Test
-    fun testCopyKeepsDeclared() {
-        val action = post(json)
-        val copy = action.copy() as RestCallAction
+    fun testOtherDeclaredBeforeFallbacks() {
+        val action = post("*/*")
+        val body = body(action)
+        assertTrue(service.canMutate(body.contentTypeGene))
 
-        assertEquals(listOf(json), body(copy).declaredContentTypes)
-        assertEquals(body(action).contentTypeGene.values, body(copy).contentTypeGene.values)
-
-        body(action).selectContentType(json)
         service.reportResponse(action, 415)
-        //same endpoint, so the copy is restricted as well
-        assertFalse(service.allowedContentTypes(copy, body(copy)).contains(json))
+        service.repair(action)
+
+        assertEquals(CONTENT_TYPE_MULTIPART, body.contentType())
+        assertNull(body.fallbackContentType)
+        assertFalse(service.canMutate(body.contentTypeGene))
+    }
+
+    @Test
+    fun testSharedByActionsOnSameEndpoint() {
+        val action = post()
+        val copyBefore = action.copy() as RestCallAction
+        service.reportResponse(action, 415)
+
+        service.repair(copyBefore)
+        assertNotEquals(CONTENT_TYPE_JSON, body(copyBefore).contentType())
+
+        val copyAfter = copyBefore.copy() as RestCallAction
+        assertEquals(body(copyBefore).contentType(), body(copyAfter).contentType())
     }
 
     @Test
     fun testProvenTypeNotRejectedBy415FromApiCode() {
-        val action = post(json)
-        val body = body(action)
-        body.selectContentType(json)
+        val action = post()
 
         //eg, a 422 on invalid data proves JSON was read by the endpoint
         service.reportResponse(action, 422)
         service.reportResponse(action, 415)
+        service.repair(action)
 
-        assertEquals(listOf(json), service.allowedContentTypes(action, body))
+        assertEquals(CONTENT_TYPE_JSON, body(action).contentType())
     }
 
     @Test
     fun testRejectionLiftedOnceProven() {
-        val action = post(json)
-        val body = body(action)
-        body.selectContentType(json)
+        val action = post()
+        val other = action.copy() as RestCallAction
 
         //eg, first call sent data the API code rejects with a 415
         service.reportResponse(action, 415)
-        assertFalse(service.allowedContentTypes(action, body).contains(json))
+        service.repair(other)
+        assertNotNull(body(other).fallbackContentType)
 
         service.reportResponse(action, 200)
-        assertEquals(listOf(json), service.allowedContentTypes(action, body))
+        service.repair(other)
+        assertEquals(CONTENT_TYPE_JSON, body(other).contentType())
     }
 
     @Test
     fun testStatusesBeforeContentTypeCheckProveNothing() {
-        val action = post(json)
-        val body = body(action)
-        body.selectContentType(json)
+        val action = post()
 
         listOf(401, 403, 404, 405, 429).forEach { service.reportResponse(action, it) }
         service.reportResponse(action, 415)
+        service.repair(action)
 
-        assertFalse(service.allowedContentTypes(action, body).contains(json))
+        assertNotEquals(CONTENT_TYPE_JSON, body(action).contentType())
     }
 
     @Test
-    fun testNotContentTypeGene() {
-        val action = post(json)
-        val other = body(action).primaryGene()
-        assertTrue(service.canMutate(other))
-        assertFalse(service.mutate(other))
+    fun testOtherGenesCanMutate() {
+        val action = post()
+        service.reportResponse(action, 415)
+        assertTrue(service.canMutate(body(action).primaryGene()))
     }
 }

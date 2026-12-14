@@ -284,8 +284,7 @@ open class StandardMutator<T> : Mutator<T>() where T : Individual {
             // plugin seeding response here
             val mutated = config.isEnabledMutatingResponsesBasedOnActualResponse() && harvestResponseHandler.harvestExistingGeneBasedOn(gene, config.probOfMutatingResponsesBasedOnActualResponse)
 
-            //content types are restricted to the ones that did not get a 415
-            if (!mutated && bodyContentTypeService?.mutate(gene) != true)
+            if (!mutated)
                 gene.standardMutation(
                     randomness,
                     apc,
@@ -372,7 +371,7 @@ open class StandardMutator<T> : Mutator<T>() where T : Individual {
         if (individual is RestIndividual) {
             individual.repairDbActionsInCalls()
             individual.fixResourceForwardLinks()
-            //a copy keeps content types that got a 415 after its parent was evaluated
+            //no content types that got a 415
             individual.seeMainExecutableActions().forEach { bodyContentTypeService?.repair(it) }
         }
 

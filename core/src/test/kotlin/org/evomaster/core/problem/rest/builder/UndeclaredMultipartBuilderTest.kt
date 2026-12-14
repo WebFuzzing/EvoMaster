@@ -6,6 +6,10 @@ import org.evomaster.core.problem.rest.param.BodyParam
 import org.evomaster.core.problem.rest.schema.RestSchema
 import org.evomaster.core.problem.rest.schema.SchemaLocation
 import org.evomaster.core.problem.rest.schema.SchemaOpenAPI
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_FORM
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_JSON
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_MULTIPART
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_TEXT_PLAIN
 import org.evomaster.core.search.action.Action
 import org.evomaster.core.search.gene.ObjectGene
 import org.evomaster.core.search.gene.collection.EnumGene
@@ -17,10 +21,6 @@ import org.junit.jupiter.api.Test
  * File uploads whose schema does not declare multipart/form-data
  */
 class UndeclaredMultipartBuilderTest {
-
-    private val json = "application/json"
-    private val form = "application/x-www-form-urlencoded"
-    private val multipart = "multipart/form-data"
 
     private val schemaText = """
         openapi: 3.0.0
@@ -108,8 +108,7 @@ class UndeclaredMultipartBuilderTest {
     fun testAnyTypeObjectIsJsonOrMultipart() {
         val body = buildBody("/api/any")
 
-        assertEquals(setOf(json, multipart), body.declaredContentTypes.toSet())
-        assertEquals(setOf(json, form, multipart), body.contentTypeGene.values.toSet())
+        assertEquals(listOf(CONTENT_TYPE_JSON, CONTENT_TYPE_MULTIPART), body.contentTypeGene.values)
         assertTrue(body.notSupportedContentTypes.isEmpty(), "${body.notSupportedContentTypes}")
         assertTrue(body.parts["file"]!!.isFile)
         assertTrue(fileGene(body) is EnumGene<*>, "file part should get minimal files")
@@ -120,19 +119,23 @@ class UndeclaredMultipartBuilderTest {
         val body = buildBody("/api/json")
 
         //no need of a 415 to try multipart
-        assertEquals(setOf(json, multipart), body.declaredContentTypes.toSet())
-        assertEquals(setOf(json, form, multipart), body.contentTypeGene.values.toSet())
+        assertEquals(listOf(CONTENT_TYPE_JSON, CONTENT_TYPE_MULTIPART), body.contentTypeGene.values)
         //from the $ref
         assertTrue(body.parts["file"]!!.isFile)
         assertTrue(fileGene(body) is EnumGene<*>, "file part should get minimal files")
+        //no extra types in copies
+        assertEquals(body.contentTypeGene.values, (body.copy() as BodyParam).contentTypeGene.values)
     }
 
     @Test
     fun testJsonWithoutBinaryHasMultipartOnlyAsFallback() {
         val body = buildBody("/api/plain")
 
-        assertEquals(listOf(json), body.declaredContentTypes)
-        assertEquals(setOf(json, form, multipart), body.contentTypeGene.values.toSet())
+        assertEquals(listOf(CONTENT_TYPE_JSON), body.contentTypeGene.values)
+        assertEquals(
+            listOf(CONTENT_TYPE_JSON, CONTENT_TYPE_FORM, CONTENT_TYPE_MULTIPART),
+            body.possibleFallbackContentTypes()
+        )
         assertFalse(body.parts["name"]!!.isFile)
         val name = body.primaryGene().getWrappedGene(ObjectGene::class.java)!!.fixedFields.first { it.name == "name" }
         assertTrue(name.getLeafGene() is StringGene)
@@ -142,18 +145,18 @@ class UndeclaredMultipartBuilderTest {
     fun testNotObjectOnlyJsonAsFallback() {
         val body = buildBody("/api/text")
 
-        assertEquals(listOf("text/plain"), body.declaredContentTypes)
-        assertEquals(setOf("text/plain", json), body.contentTypeGene.values.toSet())
+        assertEquals(listOf(CONTENT_TYPE_TEXT_PLAIN), body.contentTypeGene.values)
+        assertEquals(listOf(CONTENT_TYPE_JSON), body.possibleFallbackContentTypes())
         assertTrue(body.parts.isEmpty())
     }
 
     @Test
-    fun testFlagOffNoMultipartFallback() {
+    fun testFlagOffNoMultipart() {
         val body = buildBody("/api/json", flag = false)
 
         assertTrue(body.parts.isEmpty())
-        assertEquals(listOf(json), body.declaredContentTypes)
-        assertEquals(setOf(json, form), body.contentTypeGene.values.toSet())
+        assertEquals(listOf(CONTENT_TYPE_JSON), body.contentTypeGene.values)
+        assertEquals(listOf(CONTENT_TYPE_JSON, CONTENT_TYPE_FORM), body.possibleFallbackContentTypes())
         assertTrue(fileGene(body) is StringGene)
     }
 }

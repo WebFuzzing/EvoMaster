@@ -317,6 +317,7 @@ abstract class AbstractRestFitness : HttpWsFitness<RestIndividual>() {
                     There is no point for EvoMaster to do that, ie sending an XML to
                     an endpoint that expects a JSON.
                     Having such kind of test would be pretty pointless.
+                    If the schema declares a wrong type, see BodyContentTypeService.
 
                     However, a POST/PUT could expect a payload and, if that is not specified
                     in OpenAPI, we could get a 415 when sending no data.

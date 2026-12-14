@@ -1,5 +1,6 @@
 package org.evomaster.core.problem.rest.data
 
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_ANY
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_GIF
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_HTML
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_JPEG
@@ -65,7 +66,7 @@ object MinimalFiles {
         return declared.flatMap { d ->
             val t = normalize(d)
             when {
-                t == "*/*" || t == CONTENT_TYPE_OCTET_STREAM -> files.values
+                t == CONTENT_TYPE_ANY || t == CONTENT_TYPE_OCTET_STREAM -> files.values
                 t.endsWith("/*") -> files.filterKeys { it.startsWith(t.removeSuffix("*")) }.values
                 else -> listOfNotNull(files[t])
             }

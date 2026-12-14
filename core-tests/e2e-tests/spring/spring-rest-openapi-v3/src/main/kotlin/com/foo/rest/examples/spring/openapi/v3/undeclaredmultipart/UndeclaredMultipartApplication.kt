@@ -25,15 +25,7 @@ open class UndeclaredMultipartApplication {
     }
 
     /**
-     * Declared as JSON: any other type than multipart gets a 415 from Spring
-     */
-    @PostMapping("/json", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
-    open fun json(@RequestParam("file") file: MultipartFile): ResponseEntity<String> {
-        return ResponseEntity.ok("json ok: ${file.size} bytes")
-    }
-
-    /**
-     * Declared as JSON, but with no `consumes`: a JSON gets a 500 from Spring, and not a 415
+     * Declared as JSON with a file. With no `consumes`, a JSON gets a 500 from Spring, and not a 415
      */
     @PostMapping("/noconsumes")
     open fun noConsumes(@RequestParam("file") file: MultipartFile): ResponseEntity<String> {
