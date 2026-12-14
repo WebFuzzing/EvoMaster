@@ -194,7 +194,7 @@ class RestIndividualBuilder {
             return base
         }
 
-        base.verifyValidity(true)
+        org.evomaster.core.Lazy.assert { base.verifyValidity(true); true}
 
         return base
     }
