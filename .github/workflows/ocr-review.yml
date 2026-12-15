@@ -1,0 +1,41 @@
+# OpenCodeReview (Alibaba) automatic PR review, using DeepSeek Flash.
+#
+# Docs: https://github.com/alibaba/open-code-review/tree/main/examples/github_actions
+#
+# Requires the repository secret DS_KEY (Settings -> Secrets and variables -> Actions),
+# holding a DeepSeek API key.
+#
+# Note: since December 2, 2026, GitHub blocks 'pull_request_target' by default in public
+# repositories. It must be allowed with a policy in Settings -> Actions -> Policies,
+# targeting .github/workflows/ocr-review.yml with event 'pull_request_target'.
+
+name: OpenCodeReview PR Review
+
+on:
+  # Draft PRs are skipped (see 'if' on the job), and reviewed once they are marked
+  # as ready, via 'ready_for_review'.
+  pull_request:
+    types: [opened, ready_for_review]
+
+concurrency:
+  group: ocr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  code-review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Run OpenCodeReview
+        uses: alibaba/open-code-review@main
+        with:
+          llm_url: https://api.deepseek.com
+          llm_auth_token: ${{ secrets.DS_KEY }}
+          llm_model: deepseek-flash
+          llm_use_anthropic: 'false'
+          llm_protocol: openai
