@@ -178,6 +178,17 @@ class EnumGene<T : Comparable<T>>(
         index = k
     }
 
+    /**
+     * Choose and set the next value in this enumeration
+     */
+    fun setToNextValue() {
+        if(values.size <= 1){
+            return
+        }
+
+        index = (index + 1) % values.size
+    }
+
     override fun shallowMutate(
         randomness: Randomness,
         apc: AdaptiveParameterControl,
@@ -216,8 +227,8 @@ class EnumGene<T : Comparable<T>>(
             }
         }
 
-        val next = (index + 1) % values.size
-        index = next
+        setToNextValue()
+
         return true
     }
 

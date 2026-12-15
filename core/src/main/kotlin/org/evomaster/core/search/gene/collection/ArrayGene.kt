@@ -12,6 +12,7 @@ import org.evomaster.core.search.gene.placeholder.LimitObjectGene
 import org.evomaster.core.search.gene.root.CompositeGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.gene.utils.GeneUtils
+import org.evomaster.core.search.gene.wrapper.ChoiceGene
 import org.evomaster.core.search.impact.impactinfocollection.ImpactUtils
 import org.evomaster.core.search.service.AdaptiveParameterControl
 import org.evomaster.core.search.service.Randomness
@@ -374,11 +375,45 @@ open class ArrayGene<T>(
         gene.getWrappedGene(TaintableGene::class.java)?.forceNewTaintId()
 
         if (uniqueElements && doesExist(gene)){
-            gene.randomize(randomness, true)
+            // this is just best effort in trying to get a non-duplicate
+            if(gene is EnumGene<*>){
+                //if an enum, just make sure to get a valid value
+                val enumSize = gene.values.size
+                if(children.size == enumSize){
+                    //impossible to add something new. we should avoid doing this already at mutation level
+                    LoggingUtil.uniqueUserWarn("cannot create a new unique element for the gene ${this.name} as all enum values are already present")
+                    return null
+                }
+                val taken = children.filterIsInstance<EnumGene<*>>()
+                    .map{ it.index}
+                    .toSet()
+                while(gene.index in taken) {
+                    gene.setToNextValue()
+                }
+            } else if(gene is ChoiceGene<*>){
+                val options  = gene.getViewOfChildren()
+                    //try to avoid choices with limited options
+                    .filter{ it !is EnumGene<*> && it !is BooleanGene}
+                if(options.isEmpty()){
+                    //can't do much
+                    gene.randomize(randomness, true)
+                } else {
+                    val chosen = randomness.choose(options)
+                    val activated = gene.tryToActivateGene(chosen)
+                    if(activated){
+                        chosen.randomize(randomness, true)
+                    }
+                }
+            } else {
+                gene.randomize(randomness, true)
+            }
         }
 
         if (uniqueElements && doesExist(gene)){
-            log.warn("tried twice, but still cannot create unique element for the gene")
+            // guaranteeing that we NEVER have a duplicate would be likely too complex.
+            // for example, a string has random length, so empty "" has quite a high chances of getting sampled.
+            // as such, let's not flood the logs
+            log.debug("tried twice, but still cannot create a new unique element for the gene: ${this.name}")
             return null
         }
 
