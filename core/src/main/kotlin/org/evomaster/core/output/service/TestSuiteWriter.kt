@@ -132,6 +132,8 @@ class TestSuiteWriter {
             writeSharedSutSuitesForJunit4(suites, solution, controllerName, controllerInput, timestamp)
         }else if (format.isJUnit5()){
             writeSharedSutSuitesForJunit5(suites, solution, controllerName, controllerInput, timestamp)
+        }else{
+            throw IllegalArgumentException("Shared suit settings for $format have not be supported yet.")
         }
     }
 
