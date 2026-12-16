@@ -1608,13 +1608,13 @@ class EMConfig {
         // This is only enabled when more than 1 suites.
         SHARED_SUT,
 
-        // Using shared sut only if the format is JUnit 5 and more than 1 suits
+        // Share the SUT only for multiple JUnit 5 suites in white-box mode.
         ADAPTIVE
     }
 
     @Experimental
-    @Cfg("Specify how the SUT lifecycle is managed across generated test cases. Note that SHARED_SUT is currently supported only for JUnit 4 and JUnit 5 output formats.")
-    var testSuiteLifecycle = TestSuiteLifecycle.SELF_CONTAINED
+    @Cfg("Specify how the SUT lifecycle is managed across generated test suites. ADAPTIVE shares the SUT for multiple JUnit 5 suites in white-box mode and otherwise uses self-contained suites. SHARED_SUT is supported only in white-box mode for JUnit 4 and JUnit 5.")
+    var testSuiteLifecycle = TestSuiteLifecycle.ADAPTIVE
 
     @Experimental
     @Cfg("Enable JSON Patch (RFC 6902) gene support when the request Content-Type is 'application/json-patch+json'." +

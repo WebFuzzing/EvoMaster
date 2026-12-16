@@ -805,6 +805,12 @@ class Main {
             }
 
             val splitResult = TestSuiteSplitter.split(solution, config)
+            val enableShared = splitResult.splitOutcome.size > 1 && when (config.testSuiteLifecycle) {
+                EMConfig.TestSuiteLifecycle.SELF_CONTAINED -> false
+                EMConfig.TestSuiteLifecycle.SHARED_SUT -> true
+                EMConfig.TestSuiteLifecycle.ADAPTIVE ->
+                    !config.blackBox && config.outputFormat.isJUnit5()
+            }
 
             val suites = splitResult.splitOutcome.map {
                 writer.convertToCompilableTestCode(
@@ -813,16 +819,9 @@ class Main {
                     snapshotTimestamp,
                     controllerInfoDto?.fullName,
                     controllerInfoDto?.executableFullPath,
-                    if (config.testSuiteLifecycle == EMConfig.TestSuiteLifecycle.SHARED_SUT && config.outputFormat.isJUnit())
+                    if (enableShared)
                         writer.sharedBaseName(solution) else null
                 )
-            }
-
-            val enableShared = suites.size > 1 && when (config.testSuiteLifecycle) {
-                EMConfig.TestSuiteLifecycle.SELF_CONTAINED -> false
-                EMConfig.TestSuiteLifecycle.SHARED_SUT -> true
-                EMConfig.TestSuiteLifecycle.ADAPTIVE ->
-                    !config.blackBox && config.outputFormat.isJUnit5()
             }
 
             if (enableShared){

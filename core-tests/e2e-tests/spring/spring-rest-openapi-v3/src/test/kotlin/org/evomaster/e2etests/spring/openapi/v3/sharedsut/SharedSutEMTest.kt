@@ -28,13 +28,24 @@ class SharedSutEMTest : SpringTestBase() {
     @ParameterizedTest
     @EnumSource(names = ["JAVA_JUNIT_4", "KOTLIN_JUNIT_4", "JAVA_JUNIT_5", "KOTLIN_JUNIT_5"])
     fun generatedSuitesShareSut(outputFormat: OutputFormat) {
-        val outputFolder = "SharedSut_$outputFormat"
-        val pkg = "org.foo.sharedsut.${outputFormat.name.lowercase()}"
+        checkSharedSuites(outputFormat, true)
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = ["JAVA_JUNIT_5", "KOTLIN_JUNIT_5"])
+    fun adaptiveDefaultSharesSutAcrossSuites(outputFormat: OutputFormat) {
+        checkSharedSuites(outputFormat, false)
+    }
+
+    private fun checkSharedSuites(outputFormat: OutputFormat, explicit: Boolean) {
+        val mode = if (explicit) "explicit" else "adaptive"
+        val outputFolder = "SharedSut_${mode}_$outputFormat"
+        val pkg = "org.foo.sharedsut.$mode.${outputFormat.name.lowercase()}"
         val suiteName = "$pkg.GeneratedTest"
         val config = E2ETestConfig(outputFolder, suiteName, 100).withOutputFormat(outputFormat)
 
         runTestHandlingFlaky(config) { args ->
-            setOption(args, "testSuiteLifecycle", "SHARED_SUT")
+            if (explicit) setOption(args, "testSuiteLifecycle", "SHARED_SUT")
             setOption(args, "maxTestsPerTestSuite", "1")
             setOption(args, "dtoForRequestPayload", "false")
             val solution = initAndRun(args)
@@ -77,5 +88,37 @@ class SharedSutEMTest : SpringTestBase() {
         assertEquals(1, SharedSutController.starts.get())
         assertEquals(1, SharedSutController.stops.get())
         assertEquals(testCount, SharedSutController.resets.get())
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = ["JAVA_JUNIT_4", "KOTLIN_JUNIT_4"])
+    fun adaptiveDefaultKeepsJUnit4SuitesSelfContained(outputFormat: OutputFormat) {
+        val outputFolder = "AdaptiveSelfContained_$outputFormat"
+        val pkg = "org.foo.adaptive.${outputFormat.name.lowercase()}"
+        val config = E2ETestConfig(outputFolder, "$pkg.GeneratedTest", 100).withOutputFormat(outputFormat)
+        runTestHandlingFlaky(config) { args ->
+            setOption(args, "maxTestsPerTestSuite", "1")
+            setOption(args, "dtoForRequestPayload", "false")
+            val solution = initAndRun(args)
+            assertTrue(solution.individuals.size >= 2)
+        }
+
+        val packageDir = File(outputFolderPath(outputFolder), pkg.replace('.', '/'))
+        val extension = if (outputFormat.isJava()) "java" else "kt"
+        val suiteFiles = packageDir.listFiles { file -> file.extension == extension }!!.sortedBy { it.name }
+        assertTrue(suiteFiles.size >= 2)
+        assertTrue(suiteFiles.none { it.name.contains("_SharedSut") })
+        ExecutionTracer.setKillSwitch(false)
+        MethodReplacementPreserveSemantics.shouldPreserveSemantics = true
+        compile(outputFolder, outputFormat)
+        SharedSutController.starts.set(0)
+        SharedSutController.stops.set(0)
+        val result = JUnitCore.runClasses(*suiteFiles.take(2).map {
+            Class.forName("$pkg.${it.nameWithoutExtension}")
+        }.toTypedArray())
+        assertEquals(0, result.failureCount, result.failures.toString())
+        assertEquals(2, result.runCount)
+        assertEquals(2, SharedSutController.starts.get())
+        assertEquals(2, SharedSutController.stops.get())
     }
 }
