@@ -9,6 +9,7 @@ import org.evomaster.core.database.cassandra.CassandraDbAction
 import org.evomaster.core.database.cassandra.CassandraInsertBuilder
 import org.evomaster.core.database.dynamodb.DynamoDbInsertBuilder
 import org.evomaster.core.database.mongo.MongoDbAction
+import org.evomaster.core.database.neo4j.Neo4jActionUtils
 import org.evomaster.core.database.neo4j.Neo4jDbAction
 import org.evomaster.core.database.neo4j.Neo4jInsertBuilder
 import org.evomaster.core.database.neo4j.Neo4jSchema
@@ -336,6 +337,10 @@ abstract class ApiWsStructureMutator : StructureMutator() {
         val addedNeo4jDbInsertions = handleFailedNeo4jQueries(ind, failedQueries, sampler.neo4jSchema)
             .let { if (it.isEmpty()) emptyList() else listOf(it) }
 
+        addExistingNeo4jData(ind, mutatedGenes, sampler)
+
+        ind.repairInitializationActions(randomness)
+        // update impact based on added genes
         if (mutatedGenes != null && config.isEnabledArchiveGeneSelection()) {
             individual.updateImpactGeneDueToAddedInitializationGenes(
                 mutatedGenes,
@@ -678,8 +683,9 @@ abstract class ApiWsStructureMutator : StructureMutator() {
         schema: Neo4jSchema?
     ): List<EnvironmentAction> {
 
-        val existingKeys = ind.seeInitializingActions()
-            .filterIsInstance<Neo4jDbAction>()
+        // the actions representing existing data answer no failed query
+        val existingKeys = ind.seeNeo4jDbActions()
+            .filter { !it.representExistingData }
             .map { it.insertionKey() }
             .toSet()
 
@@ -694,6 +700,29 @@ abstract class ApiWsStructureMutator : StructureMutator() {
         }
 
         return addedActions
+    }
+
+    /**
+     * Adds at the start of the Neo4j actions of [ind] the data already in the database that its insertions
+     * may clash with, so that the repair keeps them from repeating those values.
+     */
+    private fun <T : ApiWsIndividual> addExistingNeo4jData(
+        ind: T,
+        mutatedGenes: MutatedGeneSpecification?,
+        sampler: ApiWsSampler<T>
+    ) {
+        val existing = Neo4jActionUtils.missingExistingData(ind.seeNeo4jDbActions(), sampler.existingNeo4jData)
+            .map { it.copy() as Neo4jDbAction }
+        if (existing.isEmpty()) {
+            return
+        }
+
+        ind.addInitializingNeo4jDbActions(0, existing)
+
+        // record the newly added existing data
+        mutatedGenes?.addedExistingDataInInitialization
+            ?.getOrPut(ImpactsOfIndividual.NEO4JDB_ACTION_KEY) { mutableListOf() }
+            ?.addAll(0, existing)
     }
 
     private fun <T : ApiWsIndividual> handleFailedCql(

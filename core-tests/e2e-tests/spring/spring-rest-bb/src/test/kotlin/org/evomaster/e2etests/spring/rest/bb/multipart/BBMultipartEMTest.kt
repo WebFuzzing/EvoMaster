@@ -48,10 +48,11 @@ class BBMultipartEMTest : SpringTestBase() {
                 "MP_TEXT_ONLY",
                 "MP_STORE_ONLY",
                 "MP_EXTENSION_ACCEPTED",
+                //no encoding on /validate: any minimal file, the images decode and the others (eg PDF) do not
                 "MP_CONTENT_INVALID",
+                "MP_CONTENT_VALID",
                 "MP_ONLY"
-                //TODO MP_CONTENT_VALID, to be added in next iteration, when valid file content is generated
-                //TODO MP_EXTENSION_REJECTED and MP_NO_EXTENSION, to be added in next iteration, when the filename is mutated (now always "file.png")
+                //TODO MP_EXTENSION_REJECTED and MP_NO_EXTENSION, to be added in next iteration, when the filename is mutated (now it always has the extension of the file sent)
             )
         ) { args: MutableList<String> ->
 
@@ -64,6 +65,7 @@ class BBMultipartEMTest : SpringTestBase() {
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/bbmp/text", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/bbmp/store", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 400, "/api/bbmp/validate", null)
+            assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/bbmp/validate", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/bbmp/multipart-only", null)
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/api/bbmp/whitelist", null)
         }

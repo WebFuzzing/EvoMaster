@@ -200,16 +200,16 @@ class ProtectedUniqueArrayGeneTest {
         // Direct change without going through standardMutation; calling mutationCheck() repeatedly
         // must not overwrite the protected backup.
         roles.getViewOfElements()[0].value = "midfielder"
-        assertTrue(roles.mutationCheck())
-        assertTrue(roles.mutationCheck())
+        assertTrue(roles.checkValidityAfterMutation())
+        assertTrue(roles.checkValidityAfterMutation())
 
         // Introduce a protected collision and repair: restores the last snapshotted valid prefix.
         roles.getViewOfElements()[1].value = "midfielder"
-        assertFalse(roles.mutationCheck())
+        assertFalse(roles.checkValidityAfterMutation())
         assertFalse(roles.isLocallyValid())
 
         roles.repair()
-        assertTrue(roles.mutationCheck())
+        assertTrue(roles.checkValidityAfterMutation())
         assertTrue(roles.isLocallyValid())
         assertEquals(listOf("captain", "forward"), roles.getViewOfElements().map { it.value })
     }
@@ -245,7 +245,7 @@ class ProtectedUniqueArrayGeneTest {
         // beforeChildMutation must have snapshotted ["GK", "FW"] right before mutating, so rollback preserves it
         // instead of reverting to the stale initial ["FW", "GK"].
         lineup.standardMutation(rand, apc, mwc)
-        assertTrue(lineup.mutationCheck())
+        assertTrue(lineup.checkValidityAfterMutation())
         assertTrue(lineup.isLocallyValid())
         assertEquals(listOf("GK", "FW"), lineup.getViewOfElements().map { it.getValueAsRawString() })
     }

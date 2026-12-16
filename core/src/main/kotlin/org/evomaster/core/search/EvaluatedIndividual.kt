@@ -95,6 +95,13 @@ class EvaluatedIndividual<T>(
             fitness.executionTimeMs = value
         }
 
+    /**
+     * Results indexed by the local id of their source action.
+     * Avoids a linear search in [seeResult], which made [seeResults] quadratic in the
+     * number of actions (very slow for individuals with thousands of SQL insertions).
+     */
+    private val resultsById: Map<String, ActionResult> = results.associateBy { it.sourceLocalId }
+
     init {
         if (individual.seeActions(ALL).size < results.size) {
             throw IllegalArgumentException("Less actions (${individual.seeActions(ALL).size}) than results (${results.size})")
@@ -173,7 +180,7 @@ class EvaluatedIndividual<T>(
     }
 
     fun seeResult(id: String) : ActionResult?{
-        return results.find { it.sourceLocalId == id }
+        return resultsById[id]
     }
 
     /**
@@ -861,10 +868,12 @@ class EvaluatedIndividual<T>(
             subset of current environment actions...
          */
 
-        val sqlActions = individual.seeInitializingActions().filter { Class.forName(initActionClass).isInstance(it) }
+        val initializingActions = individual.seeInitializingActions().filter { Class.forName(initActionClass).isInstance(it) }
 
-        val allExistingData = sqlActions.filter { it is SqlAction &&  it.representExistingData }
-        val nonExistingData = sqlActions.filter { !allExistingData.contains(it) }
+        val allExistingData = initializingActions.filter {
+            (it is SqlAction && it.representExistingData) || (it is Neo4jDbAction && it.representExistingData)
+        }
+        val nonExistingData = initializingActions.filter { !allExistingData.contains(it) }
         val diff = nonExistingData
             .filter { !old.contains(it)}
 

@@ -87,6 +87,8 @@ which you can check at [https://central.sonatype.com/publishing/deployments](htt
 
 Push the version changes in the `pom.xml` files on Git.
 
+>IMPORTANT: make sure `release_notes.md` is updated and current version changes are pushed to Git __BEFORE__ creating/pushing a tag. 
+
 Create a Git _tag_ in the form `v<version>`, e.g., `v0.4.0`, using the command:
 
 ```

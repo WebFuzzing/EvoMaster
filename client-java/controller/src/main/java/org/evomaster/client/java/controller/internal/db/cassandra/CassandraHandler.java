@@ -158,6 +158,11 @@ public class CassandraHandler {
      * {@link #reset()}.
      */
     public List<CqlCommandWithDistance> getEvaluatedCqlCommands() {
+        if (cqlSession == null) {
+            SimpleLogger.uniqueWarn("No CqlSession set, CQL heuristics are skipped");
+            operations.clear();
+            return cqlCommandWithDistances;
+        }
         operations.forEach(info -> {
             CqlDistanceWithMetrics distance = computeQueryDistance(info);
             cqlCommandWithDistances.add(new CqlCommandWithDistance(info.getCqlCommand(), distance));
@@ -212,11 +217,9 @@ public class CassandraHandler {
 
         String cql = info.getCqlCommand();
 
-        CqlTableReference tableReference = resolveTableReference(cql);
-
         List<CassandraRow> rows;
         try {
-            rows = fetchAllRows(tableReference);
+            rows = fetchAllRows(resolveTableReference(cql));
         } catch (Exception e) {
             SimpleLogger.uniqueWarn("Failed to fetch rows for computing CQL distance: " + cql);
 

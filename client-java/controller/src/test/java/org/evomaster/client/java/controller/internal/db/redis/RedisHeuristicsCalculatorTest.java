@@ -59,6 +59,24 @@ class RedisHeuristicsCalculatorTest {
         RedisDistanceWithMetrics result = calculator.computeDistance(cmd, redisKeyValueStore);
         assertEquals(1.0, result.getDistance(), 0.25, "Pattern with no matches should yield values close to 1");
         assertEquals(2, result.getNumberOfEvaluatedKeys());
+        assertFalse(result.isEvaluationFailure(), "A command with no match is still successfully evaluated");
+    }
+
+    @Test
+    void testCommandThatCannotBeEvaluatedIsReportedAsFailure() {
+        // a GET with no key cannot be evaluated
+        RedisCommand cmd = new RedisCommand(
+                RedisCommand.RedisCommandType.GET,
+                new String[]{},
+                true,
+                5
+        );
+
+        RedisDistanceWithMetrics result = calculator.computeDistance(cmd, new RedisKeyValueStore(new HashMap<>()));
+
+        assertEquals(H_MAX_VALUE, result.getDistance(), 1e-6);
+        assertEquals(0, result.getNumberOfEvaluatedKeys());
+        assertTrue(result.isEvaluationFailure());
     }
 
     @Test

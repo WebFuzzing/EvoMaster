@@ -2,7 +2,6 @@ package org.evomaster.core.search.gene.sql.geometric
 
 import org.evomaster.client.java.controller.api.dto.database.schema.DatabaseType
 import org.evomaster.core.search.gene.*
-import org.evomaster.core.logging.LoggingUtil
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.search.gene.collection.ArrayGene
 import org.evomaster.core.search.gene.root.CompositeFixedGene
@@ -13,6 +12,7 @@ import org.evomaster.core.search.service.mutator.genemutation.SubsetGeneMutation
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.awt.geom.Line2D
+import org.evomaster.core.Lazy
 
 /**
  * Represents a polygon (closed area).
@@ -58,7 +58,7 @@ class SqlPolygonGene(
         points.randomize(randomness, tryToForceNewValue)
         points.killAllChildren()
         pointList.forEach { points.addChild(it) }
-        assert(isLocallyValid())
+        Lazy.assert{isLocallyValid()}
     }
 
     /**

@@ -135,6 +135,8 @@ class StringGene(
 
 
     override fun checkForGloballyValid() : Boolean{
+        //TODO should we check for unique tainted values here? Likely yes, but need to check side-effects
+
         return value.length <= actualMaxLength()
     }
 
@@ -1090,18 +1092,6 @@ class StringGene(
         //there are a lot of edge cases here...
         throw IllegalStateException("String genes should not be evolved directly, but via mutation")
     }
-
-    /**
-     * if its parent is ArrayGene, it cannot have the same taint input value with any other elements in this ArrayGene
-     */
-    override fun mutationCheck(): Boolean {
-        val arrayGeneParent = getFirstParent { it is ArrayGene<*> } ?: return true
-        if (arrayGeneParent.getViewOfChildren().size == 1) return true
-
-        val otherelements  = arrayGeneParent.getViewOfChildren().filter { it is Gene && !it.flatView().contains(this) }
-        return otherelements.none { it is Gene && it.flatView().any { g-> g is StringGene && g.getPossiblyTaintedValue().equals(getPossiblyTaintedValue(), ignoreCase = true) } }
-    }
-
 
     override fun unsafeSetFromStringValue(value: String): Boolean {
 

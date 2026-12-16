@@ -2,6 +2,8 @@
 
 Under development in `master` branch.
 
+# Version 6.3.0
+
 ### New Features
 - upgrade to WFC 0.13.0 now can enable CI tools to create Markdown summaries via the generated `wfc-summary.cjs` script file. 
 

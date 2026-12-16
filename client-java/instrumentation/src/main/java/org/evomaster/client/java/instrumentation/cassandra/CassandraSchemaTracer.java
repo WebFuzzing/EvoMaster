@@ -106,7 +106,7 @@ public class CassandraSchemaTracer {
                 return null;
             }
 
-            Object tableIdentifier = cqlIdentifierFromCql(tableNameRaw);
+            Object tableIdentifier = cqlIdentifierFromCql(tableNameRaw, cqlSession.getClass().getClassLoader());
             Object tableMetadataObj = unwrapOptional(invokeWithCqlIdentifier(keyspaceMetadata, METHOD_GET_TABLE, tableIdentifier));
             if (tableMetadataObj == null) {
                 return null;
@@ -168,7 +168,7 @@ public class CassandraSchemaTracer {
      */
     private static Object resolveKeyspaceMetadata(Object cqlSession, String keyspaceNameRaw) throws ReflectiveOperationException {
         Object keyspaceIdentifier = keyspaceNameRaw != null
-                ? cqlIdentifierFromCql(keyspaceNameRaw)
+                ? cqlIdentifierFromCql(keyspaceNameRaw, cqlSession.getClass().getClassLoader())
                 : currentKeyspaceIdentifier(cqlSession);
         if (keyspaceIdentifier == null) {
             return null;
@@ -182,13 +182,14 @@ public class CassandraSchemaTracer {
         return unwrapOptional(invoke(cqlSession, METHOD_GET_KEYSPACE));
     }
 
-    private static Object cqlIdentifierFromCql(String rawText) throws ReflectiveOperationException {
-        Class<?> cqlIdentifierClass = Class.forName(CQL_IDENTIFIER_CLASS);
+    // the driver is loaded by the SUT's class loader (eg a Spring Boot fat jar), not the agent's
+    private static Object cqlIdentifierFromCql(String rawText, ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> cqlIdentifierClass = Class.forName(CQL_IDENTIFIER_CLASS, true, loader);
         return cqlIdentifierClass.getMethod(METHOD_FROM_CQL, String.class).invoke(null, rawText);
     }
 
     private static Object invokeWithCqlIdentifier(Object target, String methodName, Object cqlIdentifierArg) throws ReflectiveOperationException {
-        Class<?> cqlIdentifierClass = Class.forName(CQL_IDENTIFIER_CLASS);
+        Class<?> cqlIdentifierClass = Class.forName(CQL_IDENTIFIER_CLASS, true, target.getClass().getClassLoader());
         Method method = target.getClass().getMethod(methodName, cqlIdentifierClass);
         return method.invoke(target, cqlIdentifierArg);
     }
