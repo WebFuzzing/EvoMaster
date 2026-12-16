@@ -1605,7 +1605,11 @@ class EMConfig {
         SELF_CONTAINED,
 
         // Generated test suites share the same SUT instance which can reduce the overhead of starting and stopping the SUT.
-        SHARED_SUT
+        // This is only enabled when more than 1 suites.
+        SHARED_SUT,
+
+        // Using shared sut only if the format is JUnit 5 and more than 1 suits
+        ADAPTIVE
     }
 
     @Experimental

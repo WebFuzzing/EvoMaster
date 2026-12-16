@@ -818,11 +818,19 @@ class Main {
                 )
             }
 
-            when(config.testSuiteLifecycle){
-                EMConfig.TestSuiteLifecycle.SELF_CONTAINED -> writer.writeSuites(suites)
-                EMConfig.TestSuiteLifecycle.SHARED_SUT -> writer.writeSharedSutSuites(
+            val enableShared = suites.size > 1 && when (config.testSuiteLifecycle) {
+                EMConfig.TestSuiteLifecycle.SELF_CONTAINED -> false
+                EMConfig.TestSuiteLifecycle.SHARED_SUT -> true
+                EMConfig.TestSuiteLifecycle.ADAPTIVE ->
+                    !config.blackBox && config.outputFormat.isJUnit5()
+            }
+
+            if (enableShared){
+                writer.writeSharedSutSuites(
                     suites, solution, controllerInfoDto?.fullName, controllerInfoDto?.executableFullPath, snapshotTimestamp
                 )
+            }else{
+                writer.writeSuites(suites)
             }
 
             if (config.problemType == EMConfig.ProblemType.RPC) {

@@ -172,6 +172,8 @@ class TestSuiteWriter {
      * Writes the test classes, a base that resets the SUT before each test, and an aggregate
      * suite that starts and stops the SUT once. [solution] covers all split test classes.
      *
+     * Running an individual generated test class or test method directly fails because it
+     * bypasses the aggregate suite, which is responsible for starting the shared SUT.
      * Select only the aggregate in Maven Surefire to run its lifecycle and avoid running
      * the test classes twice: `mvn -Dtest=Example_SharedSutSuite test`.
      */
