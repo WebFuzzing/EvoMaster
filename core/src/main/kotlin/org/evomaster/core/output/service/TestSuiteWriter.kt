@@ -372,6 +372,14 @@ class TestSuiteWriter {
         val lines = Lines(config.outputFormat)
         header(solution, name, lines, timestamp, controllerName, isBaseClass = true)
         lines.indent()
+        lines.addSingleCommentLine("Generated test classes extend this base to share one SUT and its lifecycle state.")
+        lines.addSingleCommentLine("The SUT is started once to avoid restarting it for every generated test class;")
+        lines.addSingleCommentLine("the inherited per-test setup still resets its state between tests.")
+        if (config.outputFormat.isJUnit4()) {
+            lines.addSingleCommentLine("Run the generated _SharedSutSuite to start and stop the SUT around all classes.")
+        } else {
+            lines.addSingleCommentLine("The inherited JUnit extension manages the SUT for the root test execution.")
+        }
         classFields(lines, config.outputFormat)
         beforeAfterMethods(solution, controllerName, controllerInput, lines, config.outputFormat, name, sharedBase = true)
         if (config.outputFormat.isJUnit5()) sharedSutExtension(lines, name)
@@ -386,6 +394,8 @@ class TestSuiteWriter {
     private fun sharedSutExtension(lines: Lines, name: TestSuiteFileName) {
         val base = name.getClassName()
         lines.addEmpty(2)
+        lines.addSingleCommentLine("Each test class invokes this extension, but the root store holds one shared resource.")
+        lines.addSingleCommentLine("That resource starts one SUT instance and stops it when the root store closes.")
         if (config.outputFormat.isJava()) {
             lines.add("public static class SharedSutExtension implements BeforeAllCallback {")
             lines.indented {
