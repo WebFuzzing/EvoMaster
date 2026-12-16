@@ -24,6 +24,7 @@ class JsonScalarBodyEMTest : SpringTestBase() {
             val solution = initAndRun(args)
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/json-scalar-body", "exact")
             assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/json-scalar-body/string", "exact string")
+            assertHasAtLeastOne(solution, HttpVerb.POST, 200, "/json-scalar-body/echo", null)
         }
     }
 }
