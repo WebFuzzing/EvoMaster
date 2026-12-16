@@ -3148,15 +3148,15 @@ class EMConfig {
 
     @Experimental
     @DependsOnTrueFor("minimize")
-    @Cfg("Enable further minimization actions during minimization phase.")
-    var enableAdvancedMinimization = false
-
-    @Experimental
-    @DependsOnTrueFor("enableAdvancedMinimization")
     @Cfg("Strategy to apply when removing main actions during the advanced minimization.")
-    var advancedMinimizationStrategy = AdvancedMinimizationStrategy.DEPTH_FIRST
+    var advancedMinimizationStrategy = AdvancedMinimizationStrategy.NONE
 
     enum class AdvancedMinimizationStrategy {
+        /**
+         * disable the advanced minimization
+         */
+        NONE,
+
         /**
          * apply a depth first like minimization algorithm for main actions removal
          */
@@ -3938,5 +3938,7 @@ class EMConfig {
 
         return models
     }
+
+    fun isEnabledAdvancedMinimization() = advancedMinimizationStrategy != AdvancedMinimizationStrategy.NONE
 
 }

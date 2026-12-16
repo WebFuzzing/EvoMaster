@@ -31,7 +31,6 @@ class MinimizerTest {
             "--seed=42",
             "--createTests=false",
             "--stoppingCriterion=ACTION_EVALUATIONS",
-            "--enableAdvancedMinimization=true",
         )
 
         val injector: Injector = LifecycleInjector.builder()
@@ -211,7 +210,7 @@ class MinimizerTest {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @EnumSource(names = ["DEPTH_FIRST", "ADAPTIVE_DELTA_DEBUGGING"])
     fun testMinimizerReducesIndividualToMultipleActions(minimizationStrategy: EMConfig.AdvancedMinimizationStrategy) {
         val injector = getInjector()
         val archive = injector.getInstance(Key.get(object : TypeLiteral<Archive<TestIndividual>>() {}))
@@ -271,7 +270,7 @@ class MinimizerTest {
     }
 
     @ParameterizedTest
-    @EnumSource
+    @EnumSource(names = ["DEPTH_FIRST", "ADAPTIVE_DELTA_DEBUGGING"])
     fun testMinimizerCreatesDifferentIndividualForOneTarget(minimizationStrategy: EMConfig.AdvancedMinimizationStrategy) {
         val injector = getInjector()
         val archive = injector.getInstance(Key.get(object : TypeLiteral<Archive<TestIndividual>>() {}))

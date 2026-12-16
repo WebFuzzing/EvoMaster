@@ -80,7 +80,7 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
      */
     private fun minimizeMainActionsPerCoveredTargetInArchive() {
         minimizeMainActionsListIntoSingleMainAction()
-        if (config.enableAdvancedMinimization) {
+        if (config.isEnabledAdvancedMinimization()) {
             minimizeMainActionsListIntoMultipleMainActions()
         }
     }
@@ -188,7 +188,7 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
      * where more than one main action is needed. This minimization is applied on those individuals that couldn't be
      * reduced to a single main action, i.e. that have dependent main actions.
      *
-     * This reduction is only done when [EMConfig.enableAdvancedMinimization] is true.
+     * This reduction is only done when [EMConfig.isEnabledAdvancedMinimization] is true.
      */
     private fun minimizeMainActionsListIntoMultipleMainActions() {
 
@@ -232,6 +232,8 @@ class Minimizer<T: Individual> : TimeBoxedPhase {
                 EMConfig.AdvancedMinimizationStrategy.ADAPTIVE_DELTA_DEBUGGING -> {
                     AdaptiveDeltaDebuggingMainActionsListMinimizer(isAddedToTheArchive)
                 }
+
+                else -> throw IllegalStateException("Advanced minimization is disabled")
             }
 
         current.forEach {
