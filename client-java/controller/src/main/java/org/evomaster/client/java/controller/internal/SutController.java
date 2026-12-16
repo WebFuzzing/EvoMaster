@@ -735,7 +735,7 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
                                     p.getRedisCommand().toString(),
                                     p.getRedisDistanceWithMetrics().getDistance(),
                                     p.getRedisDistanceWithMetrics().getNumberOfEvaluatedKeys(),
-                                    false
+                                    p.getRedisDistanceWithMetrics().isEvaluationFailure()
                          ))
                     .forEach(h -> dto.heuristics.add(h));
         }
