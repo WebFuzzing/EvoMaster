@@ -675,6 +675,13 @@ class TestSuiteWriter {
         if (baseName != null && format.isKotlin()) {
             val declarations = Lines(format)
             staticVariables(null, null, declarations, solution)
+            /*
+             * Shared SUT suites use state and helpers declared in the base class's companion object.
+             * Kotlin subclasses cannot access those companion members by inheritance, so import their
+             * generated names explicitly to let the test code reference them without qualification.
+             * In multiline mode, match the start of a line, optional whitespace and `private`,
+             * an optional `lateinit` or `const`, then `val`, `var`, or `fun` and capture its name.
+             */
             Regex("(?m)^\\s*(?:private\\s+)?(?:lateinit\\s+|const\\s+)?(?:val|var|fun)\\s+(\\w+)")
                 .findAll(declarations.toString()).map { it.groupValues[1] }.distinct()
                 .forEach { addImport("${baseName.name}.Companion.$it", lines) }
