@@ -38,7 +38,7 @@ interface MainActionsListMinimizer<T : Individual> {
             if (ind is RestIndividual) {
                 // TODO: code here will need to be refactored when having updated code for deleting actions
                 RestIndividualBuilder.removeReferencesToResourceIfCreated(ind, index)
-                removeBackwardLinksToAction(ind, index)
+                ind.removeBackwardLinksToAction(index)
             }
             ind.removeMainExecutableAction(index)
         }
@@ -46,31 +46,6 @@ interface MainActionsListMinimizer<T : Individual> {
 
         if (ind is RestIndividual) {
             ind.fixResourceForwardLinks()
-        }
-    }
-
-    /**
-     *  Remove references to the links of [ind]'s main action at [index] made by the backward links of subsequent
-     *  actions.
-     *
-     *  @param [ind] RestIndividual whose actions backwardLinkReference's are modified.
-     *  @param [index] index of a main action. All backward link references to this action's links will be removed.
-     */
-    fun removeBackwardLinksToAction(ind: RestIndividual, index: Int) {
-        val actions = ind.seeMainExecutableActions()
-
-        if (index !in actions.indices) {
-            throw IllegalArgumentException("Index is out of main actions list bounds")
-        }
-
-        if (index == actions.indices.last || actions[index].links.isEmpty()) {
-            return
-        }
-
-        for (i in index + 1 until actions.size) {
-            if (actions[i].backwardLinkReference?.actualSourceActionLocalId == actions[index].getLocalId()) {
-                actions[i].backwardLinkReference = null
-            }
         }
     }
 }
