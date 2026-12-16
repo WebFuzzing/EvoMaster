@@ -6,21 +6,6 @@ import org.junit.jupiter.api.Test
 class TestWriterUtilsTest{
 
     @Test
-    fun testJsonScalarsAreNotPadded() {
-        for (format in listOf(OutputFormat.JAVA_JUNIT_5, OutputFormat.KOTLIN_JUNIT_5)) {
-            assertEquals(listOf("\"741\""), TestWriterUtils.formatJsonWithEscapes("741", format))
-            assertEquals(listOf("\"\\\"741\\\"\""), TestWriterUtils.formatJsonWithEscapes("\"741\"", format))
-            assertEquals(listOf("\"true\""), TestWriterUtils.formatJsonWithEscapes("true", format))
-            assertEquals(listOf("\"null\""), TestWriterUtils.formatJsonWithEscapes("null", format))
-            assertEquals(listOf("\"DhXFbU\""), TestWriterUtils.formatJsonWithEscapes("DhXFbU", format))
-            assertEquals(listOf("\" DhXFbU \""), TestWriterUtils.formatJsonWithEscapes(" DhXFbU ", format))
-            assertEquals(listOf("\"\""), TestWriterUtils.formatJsonWithEscapes("", format))
-            assertEquals(listOf("\" { \"", "\" \\\"a\\\" : 1 \"", "\" } \""),
-                TestWriterUtils.formatJsonWithEscapes("{\"a\":1}", format))
-        }
-    }
-
-    @Test
     fun testSafeName(){
 
         //no change

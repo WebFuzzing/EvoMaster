@@ -4,7 +4,6 @@ import org.evomaster.core.output.formatter.OutputFormatter
 import org.evomaster.core.problem.externalservice.httpws.HttpWsExternalService
 import org.evomaster.core.problem.externalservice.httpws.param.HttpWsResponseParam
 import org.evomaster.core.search.gene.utils.GeneUtils
-import org.evomaster.core.utils.JsonSupport
 
 /**
  * Helper functions for [TestCaseWriter] and [TestSuiteWriter]
@@ -12,13 +11,11 @@ import org.evomaster.core.utils.JsonSupport
 object TestWriterUtils {
 
     fun formatJsonWithEscapes(json: String, outputFormat: OutputFormat, extraSpace: String = " "): List<String> {
-        val valid = OutputFormatter.JSON_FORMATTER.isValid(json)
-        val node = if (valid) JsonSupport.JACKSON.readTree(json) else null
-        if (node == null || !node.isContainerNode) {
-            // Plain text and JSON scalars must retain their original whitespace.
-            return listOf("\"${GeneUtils.applyEscapes(json, GeneUtils.EscapeMode.BODY, outputFormat)}\"")
+        val body = if (OutputFormatter.JSON_FORMATTER.isValid(json)) {
+            OutputFormatter.JSON_FORMATTER.getFormatted(json)
+        } else {
+            json
         }
-        val body = OutputFormatter.JSON_FORMATTER.getFormatted(json)
 
         //needed as JSON uses ""
         return body.split("\n").map { s ->
