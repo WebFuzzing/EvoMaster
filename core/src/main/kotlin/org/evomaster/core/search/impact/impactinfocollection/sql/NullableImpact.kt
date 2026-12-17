@@ -78,6 +78,6 @@ class NullableImpact(sharedImpactInfo: SharedImpactInfo, specificImpactInfo: Spe
 
     override fun syncImpact(previous: Gene?, current: Gene) {
         check(previous,current)
-        geneImpact.syncImpact((previous as NullableGene).gene, (current as NullableGene).gene)
+        geneImpact.syncImpact((previous as? NullableGene)?.gene, (current as NullableGene).gene)
     }
 }

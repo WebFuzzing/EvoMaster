@@ -3,9 +3,13 @@ package org.evomaster.core.database.dynamodb
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbDtoUtils
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbValueTypeDto
 import org.evomaster.core.search.gene.BooleanGene
+import org.evomaster.core.search.gene.collection.HeterogeneousListGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
 import org.evomaster.core.search.gene.string.StringGene
+import org.evomaster.core.search.gene.wrapper.ChoiceGene
+import org.evomaster.core.search.gene.wrapper.NullableGene
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -66,6 +70,26 @@ class DynamoDbActionTransformerTest {
         assertEquals(listOf("mvp", "world-cup"), attributes[2].mapValue.getValue("tags").setValue)
         assertEquals(DynamoDbValueTypeDto.NULL, attributes[2].mapValue.getValue("coach").type)
         assertEquals(DynamoDbValueTypeDto.NULL, attributes[3].type)
+
+        val initialKey = action.insertionKey()
+        val nullGene = action.attributes[3].gene as NullableGene
+        val choice = nullGene.gene as ChoiceGene<*>
+        nullGene.isActive = true
+        for ((index, value) in listOf("null", BigDecimal("10.50"), true).withIndex()) {
+            choice.selectActiveGene(index)
+            when (val selected = choice.activeGene()) {
+                is StringGene -> selected.value = value as String
+                is BigDecimalGene -> selected.value = value as BigDecimal
+                is BooleanGene -> selected.value = value as Boolean
+            }
+            val actual = DynamoDbActionTransformer.transform(listOf(action)).insertions.single().attributes[3]
+            assertEquals(DynamoDbDtoUtils.fromPlainValue("retiredAt", value), actual)
+            assertEquals(value, action.attributes[3].toPlainValue())
+            assertNotEquals(initialKey, action.insertionKey())
+            assertEquals(action.insertionKey(), (action.copy() as DynamoDbAction).insertionKey())
+        }
+        nullGene.isActive = false
+        assertEquals(initialKey, action.insertionKey())
     }
 
     @Test
@@ -111,5 +135,20 @@ class DynamoDbActionTransformerTest {
 
         val transported = DynamoDbActionTransformer.transform(listOf(action)).insertions.single().attributes.single()
         assertEquals(profileDto, transported)
+    }
+
+    @Test
+    fun transformsAnActivatedNullListElement() {
+        val dto = DynamoDbDtoUtils.fromPlainValue("matchTimeline", listOf("Final", null))
+        val list = DynamoDbInsertBuilder.buildDocumentGene("matchTimeline", dto) as HeterogeneousListGene
+        val gene = list.elements[1] as NullableGene
+        val choice = gene.gene as ChoiceGene<*>
+        choice.selectActiveGene(2)
+        (choice.activeGene() as BooleanGene).value = true
+        gene.isActive = true
+
+        val attribute = DynamoDbAttributeGene("matchTimeline", DynamoDbValueType.LIST, list)
+        assertEquals(listOf("Final", true), attribute.toPlainValue())
+        assertEquals(DynamoDbDtoUtils.fromPlainValue("matchTimeline", listOf("Final", true)), attribute.toDto())
     }
 }
