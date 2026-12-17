@@ -39,9 +39,8 @@ object DynamoDbWriter {
         selected.forEach { evaluated ->
             val action = evaluated.dynamoDbAction
             lines.add(".insertInto(\"${escape(action.tableName, format)}\")")
-            action.attributes.forEach { attribute ->
-                val name = "\"${escape(attribute.attributeName, format)}\""
-                val dto = attribute.toDto()
+            action.toAttributeDtos().forEach { dto ->
+                val name = "\"${escape(dto.attributeName, format)}\""
                 val (method, value) = when (dto.type) {
                     DynamoDbValueTypeDto.STRING -> "d" to "'${dto.value.replace("'", "''")}'"
                     DynamoDbValueTypeDto.NUMBER, DynamoDbValueTypeDto.BOOLEAN -> "d" to dto.value

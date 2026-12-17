@@ -22,9 +22,9 @@ class DynamoDbActionTransformerTest {
         val action = DynamoDbAction(
             "WorldCupPlayers",
             listOf(
-                DynamoDbAttributeGene("country", DynamoDbValueType.STRING, StringGene("country", "Argentina")),
-                DynamoDbAttributeGene("fifaId", DynamoDbValueType.NUMBER, BigDecimalGene("fifaId", BigDecimal("10.50"))),
-                DynamoDbAttributeGene("captain", DynamoDbValueType.BOOLEAN, BooleanGene("captain", true))
+                StringGene("country", "Argentina"),
+                BigDecimalGene("fifaId", BigDecimal("10.50")),
+                BooleanGene("captain", true)
             )
         )
 
@@ -53,10 +53,10 @@ class DynamoDbActionTransformerTest {
         val action = DynamoDbAction(
             "WorldCupPlayers",
             listOf(
-                DynamoDbAttributeGene("roles", DynamoDbValueType.STRING_SET, DynamoDbInsertBuilder.buildDocumentGene("roles", rolesDto)),
-                DynamoDbAttributeGene("scores", DynamoDbValueType.NUMBER_SET, DynamoDbInsertBuilder.buildDocumentGene("scores", scoresDto)),
-                DynamoDbAttributeGene("details", DynamoDbValueType.MAP, DynamoDbInsertBuilder.buildDocumentGene("details", nestedDto)),
-                DynamoDbAttributeGene("retiredAt", DynamoDbValueType.NULL, DynamoDbInsertBuilder.buildDocumentGene("retiredAt", nullDto))
+                DynamoDbInsertBuilder.buildDocumentGene("roles", rolesDto),
+                DynamoDbInsertBuilder.buildDocumentGene("scores", scoresDto),
+                DynamoDbInsertBuilder.buildDocumentGene("details", nestedDto),
+                DynamoDbInsertBuilder.buildDocumentGene("retiredAt", nullDto)
             )
         )
 
@@ -72,7 +72,7 @@ class DynamoDbActionTransformerTest {
         assertEquals(DynamoDbValueTypeDto.NULL, attributes[3].type)
 
         val initialKey = action.insertionKey()
-        val nullGene = action.attributes[3].gene as NullableGene
+        val nullGene = action.genes[3] as NullableGene
         val choice = nullGene.gene as ChoiceGene<*>
         nullGene.isActive = true
         for ((index, value) in listOf("null", BigDecimal("10.50"), true).withIndex()) {
@@ -84,7 +84,7 @@ class DynamoDbActionTransformerTest {
             }
             val actual = DynamoDbActionTransformer.transform(listOf(action)).insertions.single().attributes[3]
             assertEquals(DynamoDbDtoUtils.fromPlainValue("retiredAt", value), actual)
-            assertEquals(value, action.attributes[3].toPlainValue())
+            assertEquals(value, DynamoDbAction.toPlainValue(action.genes[3]))
             assertNotEquals(initialKey, action.insertionKey())
             assertEquals(action.insertionKey(), (action.copy() as DynamoDbAction).insertionKey())
         }
@@ -102,7 +102,7 @@ class DynamoDbActionTransformerTest {
     fun isolatesNestedWorldCupTemplates() {
         val source = DynamoDbDtoUtils.fromPlainValue("squad", mapOf("players" to listOf("Lionel Messi")))
         val docGene = DynamoDbInsertBuilder.buildDocumentGene("squad", source)
-        val action = DynamoDbAction("WorldCupPlayers", listOf(DynamoDbAttributeGene("squad", DynamoDbValueType.MAP, docGene)))
+        val action = DynamoDbAction("WorldCupPlayers", listOf(docGene))
         source.mapValue.clear()
         val copied = action.copy() as DynamoDbAction
         val transported = DynamoDbActionTransformer.transform(listOf(action)).insertions.single().attributes.single()
@@ -124,13 +124,7 @@ class DynamoDbActionTransformerTest {
         val profileDto = DynamoDbDtoUtils.fromPlainValue("profile", profile)
         val action = DynamoDbAction(
             "PlayerProfiles",
-            listOf(
-                DynamoDbAttributeGene(
-                    "profile",
-                    DynamoDbValueType.MAP,
-                    DynamoDbInsertBuilder.buildDocumentGene("profile", profileDto)
-                )
-            )
+            listOf(DynamoDbInsertBuilder.buildDocumentGene("profile", profileDto))
         )
 
         val transported = DynamoDbActionTransformer.transform(listOf(action)).insertions.single().attributes.single()
@@ -147,8 +141,7 @@ class DynamoDbActionTransformerTest {
         (choice.activeGene() as BooleanGene).value = true
         gene.isActive = true
 
-        val attribute = DynamoDbAttributeGene("matchTimeline", DynamoDbValueType.LIST, list)
-        assertEquals(listOf("Final", true), attribute.toPlainValue())
-        assertEquals(DynamoDbDtoUtils.fromPlainValue("matchTimeline", listOf("Final", true)), attribute.toDto())
+        assertEquals(listOf("Final", true), DynamoDbAction.toPlainValue(list))
+        assertEquals(DynamoDbDtoUtils.fromPlainValue("matchTimeline", listOf("Final", true)), DynamoDbAction.toDto(list))
     }
 }

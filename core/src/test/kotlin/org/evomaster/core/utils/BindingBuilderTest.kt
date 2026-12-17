@@ -45,7 +45,7 @@ class BindingBuilderTest {
 
         BindingBuilder.bindDynamoDbInsertActionsToInputs(listOf(insertion), listOf(country, otherCountry, requestId))
 
-        val insertedCountry = insertion.attributes.first().gene as StringGene
+        val insertedCountry = insertion.genes.first() as StringGene
         assertTrue(country.isDirectBoundWith(insertedCountry))
         assertFalse(otherCountry.isDirectBoundWith(insertedCountry))
         assertFalse(requestId.isDirectBoundWith(insertedCountry))
@@ -61,7 +61,7 @@ class BindingBuilderTest {
 
         BindingBuilder.bindDynamoDbInsertActionsToInputs(listOf(insertion), listOf(subjectId))
 
-        assertTrue(subjectId.isDirectBoundWith(insertion.attributes.single().gene))
+        assertTrue(subjectId.isDirectBoundWith(insertion.genes.single()))
     }
 
     @Test
