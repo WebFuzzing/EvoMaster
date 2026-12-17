@@ -84,8 +84,11 @@ class RestIndividualBuilder {
         }
 
         /**
-         *  If [ind]'s main action at [index] creates a resource, remove references to its location id made by subsequent
-         *  actions.
+         *  If [ind]'s main action at [index] creates a resource, remove references to its location id made by
+         *  subsequent actions.
+         *
+         *  @param [ind] RestIndividual whose actions usePreviousLocationId's are modified.
+         *  @param [index] index of a main action. All references to this action's resource will be removed.
          */
         fun removeReferencesToResourceIfCreated(ind: RestIndividual, index: Int) {
             val actions = ind.seeMainExecutableActions()
