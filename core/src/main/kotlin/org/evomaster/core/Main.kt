@@ -16,6 +16,7 @@ import org.evomaster.core.DocumentationLinks.EM_ISSUES_LINK
 import org.evomaster.core.config.ConfigProblemException
 import org.evomaster.core.llm.service.LlmService
 import org.evomaster.core.logging.LoggingUtil
+import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.output.TestSuiteCode
 import org.evomaster.core.output.TestSuiteSplitter
 import org.evomaster.core.output.clustering.SplitResult
@@ -804,6 +805,12 @@ class Main {
             }
 
             val splitResult = TestSuiteSplitter.split(solution, config)
+            val enableShared = splitResult.splitOutcome.size > 1 && when (config.testSuiteLifecycle) {
+                EMConfig.TestSuiteLifecycle.SELF_CONTAINED -> false
+                EMConfig.TestSuiteLifecycle.SHARED_SUT -> true
+                EMConfig.TestSuiteLifecycle.ADAPTIVE ->
+                    !config.blackBox && config.outputFormat.isJUnit5()
+            }
 
             val suites = splitResult.splitOutcome.map {
                 writer.convertToCompilableTestCode(
@@ -811,10 +818,19 @@ class Main {
                     it.getFileName(),
                     snapshotTimestamp,
                     controllerInfoDto?.fullName,
-                    controllerInfoDto?.executableFullPath
+                    controllerInfoDto?.executableFullPath,
+                    if (enableShared)
+                        writer.sharedBaseName(solution) else null
                 )
             }
-            suites.forEach { suite -> writer.writeTests(suite) }
+
+            if (enableShared){
+                writer.writeSharedSutSuites(
+                    suites, solution, controllerInfoDto?.fullName, controllerInfoDto?.executableFullPath, snapshotTimestamp
+                )
+            }else{
+                writer.writeSuites(suites)
+            }
 
             if (config.problemType == EMConfig.ProblemType.RPC) {
                 //TODO what is this? need to clarify

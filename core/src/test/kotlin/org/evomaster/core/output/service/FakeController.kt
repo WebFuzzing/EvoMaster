@@ -6,14 +6,23 @@ import org.evomaster.client.java.sql.DbSpecification
 
 
 class FakeController : SutHandler {
+    companion object {
+        var starts = 0
+        var stops = 0
+        var resets = 0
+    }
+
     override fun startSut(): String {
+        starts++
         return ""
     }
 
     override fun stopSut() {
+        stops++
     }
 
     override fun resetStateOfSUT() {
+        resets++
     }
 
     override fun execInsertionsIntoDatabase(insertions: MutableList<InsertionDto>?, previous: Array<InsertionResultsDto>): InsertionResultsDto? {

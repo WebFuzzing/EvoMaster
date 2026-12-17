@@ -984,6 +984,13 @@ class EMConfig {
         if(namingStrategy == NamingStrategy.LLM && !llm){
             throw ConfigProblemException("Naming strategy LLM require the setup and use of an LLM")
         }
+
+        if (testSuiteLifecycle == TestSuiteLifecycle.SHARED_SUT){
+            if (blackBox)
+                throw ConfigProblemException("'SHARED_SUT' should be set only in white-box mode.")
+            if (!outputFormat.isJUnit())
+                throw ConfigProblemException("'SHARED_SUT' should be set only for JUnit 4 or JUnit 5 output format.")
+        }
     }
 
     private fun checkPropertyConstraints(m: KMutableProperty<*>) {
@@ -1591,6 +1598,23 @@ class EMConfig {
 
 
     //-------- other options -------------
+
+    enum class TestSuiteLifecycle {
+
+        // Each generated test suite manages its own SUT lifecycle.
+        SELF_CONTAINED,
+
+        // Generated test suites share the same SUT instance which can reduce the overhead of starting and stopping the SUT.
+        // This is only enabled when more than 1 suites.
+        SHARED_SUT,
+
+        // Share the SUT only for multiple JUnit 5 suites in white-box mode.
+        ADAPTIVE
+    }
+
+    @Experimental
+    @Cfg("Specify how the SUT lifecycle is managed across generated test suites. ADAPTIVE shares the SUT for multiple JUnit 5 suites in white-box mode and otherwise uses self-contained suites. SHARED_SUT is supported only in white-box mode for JUnit 4 and JUnit 5.")
+    var testSuiteLifecycle = TestSuiteLifecycle.ADAPTIVE
 
     @Experimental
     @Cfg("Enable JSON Patch (RFC 6902) gene support when the request Content-Type is 'application/json-patch+json'." +
