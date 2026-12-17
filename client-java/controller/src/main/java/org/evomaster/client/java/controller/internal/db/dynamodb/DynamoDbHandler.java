@@ -7,6 +7,8 @@ import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDb
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbInsertionKeyBuilder;
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbKeyScalarTypeDto;
 import org.evomaster.client.java.controller.api.dto.database.operations.DynamoDbValueTypeDto;
+import org.evomaster.client.java.controller.dynamodb.DynamoDbItem;
+import org.evomaster.client.java.controller.dynamodb.DynamoDbPrimaryKey;
 import org.evomaster.client.java.controller.dynamodb.ReflectionBasedDynamoDbClient;
 import org.evomaster.client.java.controller.dynamodb.DynamoDbRequestParser;
 import org.evomaster.client.java.controller.dynamodb.ParsedDynamoDbRequest;
@@ -243,7 +245,7 @@ public class DynamoDbHandler {
         }
 
         try {
-            List<Map<String, Object>> items = itemsCache.getItems(tableName);
+            List<DynamoDbItem> items = itemsCache.getItems(tableName);
             double distance = calculator.computeDistance(
                     parsed.getKeyCondition(), parsed.getFilterExpression(), items);
             DynamoDbDistanceWithMetrics metrics = new DynamoDbDistanceWithMetrics(distance, items.size(), false);
@@ -296,7 +298,7 @@ public class DynamoDbHandler {
      * @param items existing table items that can supply non-key attributes
      */
     private void registerFailedQuery(DynamoDbCommand command, String tableName, ParsedDynamoDbRequest parsed,
-                                     List<Map<String, Object>> items) {
+                                     List<DynamoDbItem> items) {
         if (!isInsertionInferableOperation(command.getOperationName())) {
             return;
         }
@@ -330,7 +332,7 @@ public class DynamoDbHandler {
      * @param items existing normalized table items
      */
     private void registerBatchGetFailedQueries(DynamoDbCommand command, String tableName, ParsedDynamoDbRequest parsed,
-                                               List<Map<String, Object>> items) {
+                                               List<DynamoDbItem> items) {
         List<QueryOperation> branches = seedCollector.unpackBatchGetBranches(parsed.getKeyCondition());
         DynamoDbPrimaryKey primaryKey = null;
         int emitted = 0;
@@ -358,8 +360,8 @@ public class DynamoDbHandler {
     }
 
     /** Returns whether any existing item already satisfies a single key branch. */
-    private boolean isBranchSatisfiedByAnyItem(QueryOperation branch, List<Map<String, Object>> items) {
-        for (Map<String, Object> item : items) {
+    private boolean isBranchSatisfiedByAnyItem(QueryOperation branch, List<DynamoDbItem> items) {
+        for (DynamoDbItem item : items) {
             if (calculator.computeExpression(branch, item).isTrue()) {
                 return true;
             }
@@ -371,7 +373,7 @@ public class DynamoDbHandler {
     private boolean registerSeededCandidate(DynamoDbCommand command, String tableName,
                                             DynamoDbSeedCollector.CollectedSeeds seeds,
                                             DynamoDbPrimaryKey primaryKey,
-                                            List<Map<String, Object>> items) {
+                                            List<DynamoDbItem> items) {
         Set<String> primaryKeyNames = primaryKey.getAttributes().keySet();
         if (!seedCollector.applyPrimaryKeyEmptyStringGuard(seeds, primaryKeyNames)) {
             if (SimpleLogger.isDebug()) {
@@ -451,7 +453,7 @@ public class DynamoDbHandler {
      * @param items existing normalized table items
      * @param inferred failed-query DTO to populate
      */
-    private void populatePrimaryKeyValueExamples(Set<String> missingKeyNames, List<Map<String, Object>> items,
+    private void populatePrimaryKeyValueExamples(Set<String> missingKeyNames, List<DynamoDbItem> items,
                                                  DynamoDbFailedQuery inferred) {
         for (String key : missingKeyNames) {
             items.stream()
@@ -472,8 +474,7 @@ public class DynamoDbHandler {
     private DynamoDbPrimaryKey getPrimaryKey(String tableName) {
         try {
             return primaryKeysByTable.computeIfAbsent(tableName,
-                    name -> new DynamoDbPrimaryKey(
-                            new ReflectionBasedDynamoDbClient(dynamoDbClient).getPrimaryKeyAttributes(name)));
+                    name -> new ReflectionBasedDynamoDbClient(dynamoDbClient).getPrimaryKey(name));
         } catch (RuntimeException e) {
             SimpleLogger.uniqueWarn("Failed to inspect DynamoDB primary key for table " + tableName
                     + ": " + e.getMessage());
@@ -531,12 +532,12 @@ public class DynamoDbHandler {
      * @param items normalized table contents
      */
     private void completeFromTableItem(String tableName, Map<String, DynamoDbAttributeValueDto> attributes,
-                                       Set<String> primaryKeys, List<Map<String, Object>> items) {
+                                       Set<String> primaryKeys, List<DynamoDbItem> items) {
         Map<String, DynamoDbAttributeValueDto> template = Collections.emptyMap();
         String templateKey = null;
-        for (Map<String, Object> item : items) {
+        for (DynamoDbItem item : items) {
             Map<String, DynamoDbAttributeValueDto> candidate = new LinkedHashMap<>();
-            for (Map.Entry<String, Object> entry : new TreeMap<>(item).entrySet()) {
+            for (Map.Entry<String, Object> entry : new TreeMap<>(item.getAttributes()).entrySet()) {
                 if (!primaryKeys.contains(entry.getKey())) {
                     DynamoDbAttributeValueDto attribute = toTemplateAttribute(entry.getKey(), entry.getValue());
                     if (attribute != null) {

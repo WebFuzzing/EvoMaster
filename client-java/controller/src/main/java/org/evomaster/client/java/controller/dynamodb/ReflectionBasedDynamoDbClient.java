@@ -216,15 +216,15 @@ public class ReflectionBasedDynamoDbClient {
      * Retrieves and normalizes all items of a table across all scan pages.
      *
      * @param tableName table to scan
-     * @return normalized items from all response pages
+     * @return normalized {@link DynamoDbItem}s from all response pages
      */
-    public List<Map<String, Object>> getItems(String tableName) {
+    public List<DynamoDbItem> getItems(String tableName) {
         Objects.requireNonNull(tableName, "DynamoDB table name cannot be null");
 
         try {
             Method scanMethod = findClientMethod(SCAN_METHOD, SCAN_REQUEST_CLASS_SIMPLE);
             Class<?> requestClass = scanMethod.getParameterTypes()[0];
-            List<Map<String, Object>> result = new ArrayList<>();
+            List<DynamoDbItem> result = new ArrayList<>();
             Map<?, ?> startKey = Collections.emptyMap();
 
             do {
@@ -250,13 +250,13 @@ public class ReflectionBasedDynamoDbClient {
     }
 
     /**
-     * Reads the base table's primary-key attributes and scalar types, with the partition key first.
+     * Reads and validates the base table's primary key, with the partition key first.
      * Secondary-index keys alone are not sufficient for a PutItem request.
      *
      * @param tableName table whose primary key is needed
-     * @return primary-key names and types in schema order
+     * @return validated base-table {@link DynamoDbPrimaryKey} in schema order
      */
-    public Map<String, DynamoDbKeyScalarTypeDto> getPrimaryKeyAttributes(String tableName) {
+    public DynamoDbPrimaryKey getPrimaryKey(String tableName) {
         Objects.requireNonNull(tableName, "DynamoDB table name cannot be null");
 
         try {
@@ -291,7 +291,7 @@ public class ReflectionBasedDynamoDbClient {
                     }
                 }
             }
-            return keys;
+            return new DynamoDbPrimaryKey(keys);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
             throw new RuntimeException("Failed to describe DynamoDB table " + tableName, cause);
@@ -315,14 +315,14 @@ public class ReflectionBasedDynamoDbClient {
         return builderClass.getMethod(BUILD_METHOD).invoke(builder);
     }
 
-    private void addItems(Object response, List<Map<String, Object>> destination)
+    private void addItems(Object response, List<DynamoDbItem> destination)
             throws ReflectiveOperationException {
         Object rawItems = response.getClass().getMethod(ITEMS_METHOD).invoke(response);
         if (!(rawItems instanceof Collection<?>)) {
             return;
         }
         for (Object rawItem : (Collection<?>) rawItems) {
-            Map<String, Object> item = DynamoDbAttributeValueHelper.toPlainMap(rawItem);
+            DynamoDbItem item = new DynamoDbItem(DynamoDbAttributeValueHelper.toPlainMap(rawItem));
             destination.add(item);
         }
     }

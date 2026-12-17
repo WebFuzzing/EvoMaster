@@ -18,9 +18,9 @@ import java.util.*;
  * inspected without SDK-specific logic.
  * <p>
  * The class also resolves DynamoDB attribute types and traverses the restricted document-path
- * syntax accepted by {@code DynamoDbConditionExpression.g4} directly over the normalized maps and
- * lists. Direct traversal preserves the original Java values and distinguishes a missing path from
- * a path whose value is explicitly {@code null}.
+ * syntax accepted by {@code DynamoDbConditionExpression.g4} directly over normalized
+ * {@link DynamoDbItem}s and their nested maps and lists. Direct traversal preserves the original
+ * Java values and distinguishes a missing path from a path whose value is explicitly {@code null}.
  */
 public final class DynamoDbAttributeValueHelper {
 
@@ -380,23 +380,23 @@ public final class DynamoDbAttributeValueHelper {
      * Returns every resolvable document path in a normalized DynamoDB item.
      * <p>
      * Map fields use dot notation and list elements use bracketed indexes, matching
-     * {@link #lookupByPath(Map, String)}. Container paths are included alongside their descendants,
-     * while sets are treated as leaves because DynamoDB document paths cannot address set members.
-     * Paths retain the deterministic traversal order of the normalized maps and lists.
+     * {@link #lookupByPath(DynamoDbItem, String)}. Container paths are included alongside their
+     * descendants, while sets are treated as leaves because DynamoDB document paths cannot address
+     * set members. Paths retain the deterministic traversal order of the normalized maps and lists.
      * <p>
      * Children are pushed onto a LIFO work stack in reverse order to preserve depth-first preorder.
      *
      * @param item normalized DynamoDB item
      * @return snapshot of all resolvable document paths, or an empty set when {@code item} is null
      */
-    public static Set<String> documentPaths(Map<String, Object> item) {
+    public static Set<String> documentPaths(DynamoDbItem item) {
         Set<String> paths = new LinkedHashSet<>();
         if (item == null) {
             return paths;
         }
 
         Deque<DocumentPathNode> pending = new ArrayDeque<>();
-        pending.push(new DocumentPathNode(item, null)); //Use null as parent for the root node
+        pending.push(new DocumentPathNode(item.getAttributes(), null)); //Use null as parent for the root node
 
         while (!pending.isEmpty()) {
             DocumentPathNode current = pending.pop();
@@ -444,12 +444,12 @@ public final class DynamoDbAttributeValueHelper {
      * @param path document path produced by the DynamoDB expression parser
      * @return result containing both path-presence information and the resolved value
      */
-    public static DynamoDbValueLookup lookupByPath(Map<String, Object> item, String path) {
+    public static DynamoDbValueLookup lookupByPath(DynamoDbItem item, String path) {
         if (item == null || path == null || path.trim().isEmpty()) {
             return new DynamoDbValueLookup(false, null);
         }
 
-        Object current = item;
+        Object current = item.getAttributes();
         String[] chunks = path.split(PATH_DOT_SEPARATOR_REGEX);
         for (String rawChunk : chunks) {
             ParsedChunk chunk = parseChunk(rawChunk);

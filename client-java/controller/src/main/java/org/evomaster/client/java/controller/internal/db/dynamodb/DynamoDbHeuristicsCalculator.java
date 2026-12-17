@@ -12,6 +12,7 @@ import java.util.function.Function;
 import org.evomaster.client.java.instrumentation.dynamodb.DynamoDbAttributeType;
 import org.evomaster.client.java.controller.dynamodb.DynamoDbAttributeValueHelper;
 import org.evomaster.client.java.controller.dynamodb.DynamoDbComparisonType;
+import org.evomaster.client.java.controller.dynamodb.DynamoDbItem;
 import org.evomaster.client.java.controller.dynamodb.DynamoDbValueLookup;
 import org.evomaster.client.java.controller.dynamodb.operations.AndOperation;
 import org.evomaster.client.java.controller.dynamodb.operations.BeginsWithOperation;
@@ -64,7 +65,7 @@ public class DynamoDbHeuristicsCalculator {
      * @return distance to the query's true branch
      */
     public double computeDistance(QueryOperation keyCondition, QueryOperation filterExpression,
-            Collection<Map<String, Object>> items) {
+            Collection<DynamoDbItem> items) {
         return (double) 1.0F - this.computeQuery(keyCondition, filterExpression, items).getOfTrue();
     }
 
@@ -77,16 +78,16 @@ public class DynamoDbHeuristicsCalculator {
      * @return query-level truthness
      */
     public Truthness computeQuery(QueryOperation keyCondition, QueryOperation filterExpression,
-            Collection<Map<String, Object>> items) {
+            Collection<DynamoDbItem> items) {
         if (items != null && !items.isEmpty()) {
             Truthness keyTruthness = keyCondition == null ? TruthnessUtils.TRUE_TRUTHNESS
                     : this.computeCondition(keyCondition, items);
             if (filterExpression == null) {
                 return keyTruthness;
             } else {
-                List<Map<String, Object>> filterCandidates = new ArrayList<>();
+                List<DynamoDbItem> filterCandidates = new ArrayList<>();
 
-                for (Map<String, Object> item : items) {
+                for (DynamoDbItem item : items) {
                     if (keyCondition == null || this.computeExpression(keyCondition, item).isTrue()) {
                         filterCandidates.add(item);
                     }
@@ -106,11 +107,11 @@ public class DynamoDbHeuristicsCalculator {
      * @param items source items to evaluate
      * @return query-level truthness
      */
-    public Truthness computeCondition(QueryOperation operation, Collection<Map<String, Object>> items) {
+    public Truthness computeCondition(QueryOperation operation, Collection<DynamoDbItem> items) {
         if (operation != null && items != null && !items.isEmpty()) {
             double maxOfTrue = 0.0d;
 
-            for (Map<String, Object> item : items) {
+            for (DynamoDbItem item : items) {
                 Truthness expressionTruthness = this.computeExpression(operation, item);
                 if (expressionTruthness.isTrue()) {
                     return TruthnessUtils.TRUE_TRUTHNESS;
@@ -128,15 +129,15 @@ public class DynamoDbHeuristicsCalculator {
     /**
      * Computes the truthness of one parsed DynamoDB predicate over one concrete item.
      * @param operation parsed predicate
-     * @param item concrete item represented as plain Java values
+     * @param item concrete normalized {@link DynamoDbItem}
      * @return truthness for the predicate on the item
      */
-    public Truthness computeExpression(QueryOperation operation, Map<String, Object> item) {
+    public Truthness computeExpression(QueryOperation operation, DynamoDbItem item) {
         return operation != null && item != null ? this.calculateTruthness(operation, item)
                 : TruthnessUtils.FALSE_TRUTHNESS;
     }
 
-    private Truthness calculateTruthness(QueryOperation operation, Map<String, Object> item) {
+    private Truthness calculateTruthness(QueryOperation operation, DynamoDbItem item) {
         if (operation instanceof ComparisonOperation) {
             ComparisonOperation<?> comparison = (ComparisonOperation<?>) operation;
             return this.truthnessForComparison(comparison, item, DynamoDbComparisonType.fromOperation(comparison));
@@ -165,7 +166,7 @@ public class DynamoDbHeuristicsCalculator {
         }
     }
 
-    private Truthness truthnessForComparison(ComparisonOperation<?> operation, Map<String, Object> item,
+    private Truthness truthnessForComparison(ComparisonOperation<?> operation, DynamoDbItem item,
             DynamoDbComparisonType comparisonType) {
         DynamoDbValueLookup lookup = DynamoDbAttributeValueHelper.lookupByPath(item,
                 operation.getFieldName());
@@ -177,7 +178,7 @@ public class DynamoDbHeuristicsCalculator {
         }
     }
 
-    private Truthness truthnessForBetween(BetweenOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForBetween(BetweenOperation operation, DynamoDbItem item) {
         return this.evaluateExistingField(operation.getFieldName(), item, (actual) -> {
             Truthness lower = this.comparisonTruthness(actual, operation.getLowerBound(),
                     DynamoDbComparisonType.GREATER_THAN_EQUALS);
@@ -187,12 +188,12 @@ public class DynamoDbHeuristicsCalculator {
         });
     }
 
-    private Truthness truthnessForIn(InOperation<?> operation, Map<String, Object> item) {
+    private Truthness truthnessForIn(InOperation<?> operation, DynamoDbItem item) {
         return this.evaluateExistingField(operation.getFieldName(), item,
                 (actual) -> this.inTruthness(actual, operation.getValues()));
     }
 
-    private Truthness truthnessForAnd(AndOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForAnd(AndOperation operation, DynamoDbItem item) {
         List<QueryOperation> conditions = operation.getConditions();
         if (conditions != null && !conditions.isEmpty()) {
             List<Truthness> truthnesses = this.calculateTruthnessList(item, conditions);
@@ -202,7 +203,7 @@ public class DynamoDbHeuristicsCalculator {
         }
     }
 
-    private Truthness truthnessForOr(OrOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForOr(OrOperation operation, DynamoDbItem item) {
         List<QueryOperation> conditions = operation.getConditions();
         if (conditions != null && !conditions.isEmpty()) {
             List<Truthness> truthnesses = this.calculateTruthnessList(item, conditions);
@@ -212,7 +213,7 @@ public class DynamoDbHeuristicsCalculator {
         }
     }
 
-    private List<Truthness> calculateTruthnessList(Map<String, Object> item, List<QueryOperation> conditions) {
+    private List<Truthness> calculateTruthnessList(DynamoDbItem item, List<QueryOperation> conditions) {
         List<Truthness> truthnesses = new ArrayList<>(conditions.size());
 
         for (QueryOperation condition : conditions) {
@@ -222,7 +223,7 @@ public class DynamoDbHeuristicsCalculator {
         return truthnesses;
     }
 
-    private Truthness truthnessForExists(ExistsOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForExists(ExistsOperation operation, DynamoDbItem item) {
         DynamoDbValueLookup lookup = DynamoDbAttributeValueHelper.lookupByPath(item,
                 operation.getFieldName());
         Truthness existsTruthness = lookup.found ? TruthnessUtils.TRUE_TRUTHNESS
@@ -230,7 +231,7 @@ public class DynamoDbHeuristicsCalculator {
         return operation.isExists() ? existsTruthness : existsTruthness.invert();
     }
 
-    private Truthness truthnessForType(TypeOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForType(TypeOperation operation, DynamoDbItem item) {
         DynamoDbAttributeType expectedType = operation.getExpectedType();
         return expectedType == null ? TruthnessUtils.FALSE_TRUTHNESS
                 : this.evaluateExistingField(operation.getFieldName(), item, (actual) -> {
@@ -244,7 +245,7 @@ public class DynamoDbHeuristicsCalculator {
                 });
     }
 
-    private Truthness truthnessForBeginsWith(BeginsWithOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForBeginsWith(BeginsWithOperation operation, DynamoDbItem item) {
         return this.evaluateExistingField(operation.getFieldName(), item, (value) -> {
             if (value instanceof String && operation.getPrefix() != null) {
                 String actual = (String) value;
@@ -262,7 +263,7 @@ public class DynamoDbHeuristicsCalculator {
         });
     }
 
-    private Truthness truthnessForContains(ContainsOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForContains(ContainsOperation operation, DynamoDbItem item) {
         return this.evaluateExistingField(operation.getFieldName(), item, (actual) -> {
             Object expected = operation.getExpectedValue();
             if (actual instanceof String && expected != null) {
@@ -275,7 +276,7 @@ public class DynamoDbHeuristicsCalculator {
         });
     }
 
-    private Truthness truthnessForSize(SizeOperation operation, Map<String, Object> item) {
+    private Truthness truthnessForSize(SizeOperation operation, DynamoDbItem item) {
         return this.evaluateExistingField(operation.getFieldName(), item, (actual) -> {
             Integer actualSize = this.computeSize(actual);
             return operation.getComparator() == null ? TruthnessUtils.FALSE_TRUTHNESS
@@ -383,13 +384,13 @@ public class DynamoDbHeuristicsCalculator {
         }
     }
 
-    private Truthness evaluateExistingField(String fieldName, Map<String, Object> item,
+    private Truthness evaluateExistingField(String fieldName, DynamoDbItem item,
             Function<Object, Truthness> evaluator) {
         DynamoDbValueLookup lookup = DynamoDbAttributeValueHelper.lookupByPath(item, fieldName);
         return !lookup.found ? TruthnessUtils.FALSE_TRUTHNESS : evaluator.apply(lookup.value);
     }
 
-    private Truthness missingPathTruthness(String requestedPath, Map<String, Object> item) {
+    private Truthness missingPathTruthness(String requestedPath, DynamoDbItem item) {
         if (requestedPath == null) {
             return TruthnessUtils.FALSE_TRUTHNESS;
         } else {

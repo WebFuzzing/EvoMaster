@@ -167,16 +167,17 @@ public class DynamoDbAttributeValueHelperTest {
         Map<String, Object> squad = new LinkedHashMap<>();
         squad.put("captain", "Lionel Messi");
 
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("name", "Lionel Messi");
-        player.put("profile", profile);
-        player.put("squads", Collections.singletonList(squad));
-        player.put("tournaments", Collections.singletonList(
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("name", "Lionel Messi");
+        playerAttributes.put("profile", profile);
+        playerAttributes.put("squads", Collections.singletonList(squad));
+        playerAttributes.put("tournaments", Collections.singletonList(
                 Collections.singletonList("FIFA World Cup")));
-        player.put("retired", null);
-        player.put("tags", new LinkedHashSet<>(Arrays.asList("forward", "captain")));
-        player.put("emptyProfile", Collections.emptyMap());
-        player.put("emptyMatches", Collections.emptyList());
+        playerAttributes.put("retired", null);
+        playerAttributes.put("tags", new LinkedHashSet<>(Arrays.asList("forward", "captain")));
+        playerAttributes.put("emptyProfile", Collections.emptyMap());
+        playerAttributes.put("emptyMatches", Collections.emptyList());
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
 
         Set<String> paths = DynamoDbAttributeValueHelper.documentPaths(player);
 
@@ -230,10 +231,11 @@ public class DynamoDbAttributeValueHelperTest {
 
         Map<String, Object> squad = Collections.singletonMap(
                 "captain", "Lionel Messi");
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("name", "Lionel Messi");
-        player.put("profile", profile);
-        player.put("squads", Collections.singletonList(squad));
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("name", "Lionel Messi");
+        playerAttributes.put("profile", profile);
+        playerAttributes.put("squads", Collections.singletonList(squad));
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
 
         List<DynamoDbValueLookup> missingLookups = Arrays.asList(
                 DynamoDbAttributeValueHelper.lookupByPath(null, "name"),
@@ -254,18 +256,19 @@ public class DynamoDbAttributeValueHelperTest {
 
     /**
      * Verifies empty-input handling and that path enumeration returns a snapshot independent of
-     * later mutations to the source item.
+     * later mutations to the source map.
      */
     @Test
     public void testDocumentPathsReturnsEmptySnapshotForMissingOrChangingItems() {
         assertTrue(DynamoDbAttributeValueHelper.documentPaths(null).isEmpty());
-        assertTrue(DynamoDbAttributeValueHelper.documentPaths(Collections.emptyMap()).isEmpty());
+        assertTrue(DynamoDbAttributeValueHelper.documentPaths(DynamoDbItem.empty()).isEmpty());
 
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("name", "Alexia Putellas");
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("name", "Alexia Putellas");
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
         Set<String> paths = DynamoDbAttributeValueHelper.documentPaths(player);
 
-        player.put("country", "Spain");
+        playerAttributes.put("country", "Spain");
         assertEquals(Collections.singleton("name"), paths);
     }
 
