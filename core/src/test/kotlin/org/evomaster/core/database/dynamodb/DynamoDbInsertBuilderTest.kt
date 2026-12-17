@@ -607,4 +607,18 @@ class DynamoDbInsertBuilderTest {
             )
         }
     }
+
+    @Test
+    fun deduplicatesRepeatedQueriesWithRandomizedMissingPrimaryKeysBySeedKey() {
+        val query = validQuery().apply {
+            missingPrimaryKeyAttributes = linkedMapOf("recordKey" to DynamoDbKeyScalarTypeDto.STRING)
+        }
+        val randomness = Randomness()
+        val firstBatch = DynamoDbInsertBuilder.buildSeededInsertActions(listOf(query, query), randomness = randomness)
+        assertEquals(1, firstBatch.size)
+
+        val existingKeys = firstBatch.flatMap { listOf(it.action.insertionKey(), it.seedKey) }.toSet()
+        val secondBatch = DynamoDbInsertBuilder.buildSeededInsertActions(listOf(query), existingKeys, randomness)
+        assertTrue(secondBatch.isEmpty())
+    }
 }
