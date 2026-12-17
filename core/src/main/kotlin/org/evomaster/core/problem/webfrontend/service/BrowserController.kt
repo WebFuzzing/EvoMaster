@@ -8,20 +8,47 @@ import org.evomaster.core.remote.SutProblemException
 import org.openqa.selenium.chrome.ChromeOptions
 import org.openqa.selenium.remote.RemoteWebDriver
 import org.testcontainers.containers.BrowserWebDriverContainer
-
+import org.testcontainers.utility.DockerImageName
+import org.openqa.selenium.Dimension
 
 /**
  * Class used to control a browser.
  * This could be started for example via Docker.
  */
 class BrowserController {
+    /**
+     *
+     * Specify the Selenium Chrome image explicitly to avoid Testcontainers' obsolete default image:
+     * BrowserWebDriverContainer(DockerImageName.parse("selenium/standalone-chrome:4.55.0")).
+     *
+     * An argument is added into ChromeOptions() to explicitly set the browser viewport size to ensure consistent page
+     * interactions.
+     *
+     * In this case, EvoMaster may be RUN either:
+     * (1) Using default dimensions: java -jar core/target/evomaster.jar --blackBox false
+     * (2) By providing explicit dimensions: java -Dbrowser.width=1366 -Dbrowser.height=768 -jar core/target/evomaster.jar --blackBox false
+     *
+     */
 
-    private val  chrome : BrowserWebDriverContainer<*> =  BrowserWebDriverContainer()
-        .withCapabilities(ChromeOptions())
-        .withAccessToHost(true)
+    private val windowWidth =
+        System.getProperty("browser.width")?.toIntOrNull() ?: 1920
+
+    private val windowHeight =
+        System.getProperty("browser.height")?.toIntOrNull() ?: 1080
+
+    private val options = ChromeOptions().apply {
+        addArguments("--window-size=$windowWidth,$windowHeight")
+    }
+
+    private val chrome: BrowserWebDriverContainer<*> =
+        BrowserWebDriverContainer(
+            DockerImageName.parse("selenium/standalone-chrome:4.55.0")
+        )
+            .withCapabilities(options)
+            .withAccessToHost(true)
+
     private lateinit var  driver : RemoteWebDriver
     private lateinit var urlOfStartingPage : String
-
 
     /**
      * Might need to modify hostname, eg when dealing with browser running inside Docker
@@ -31,18 +58,21 @@ class BrowserController {
         return urlOfStartingPage
     }
 
-    fun startChromeInDocker(){
+    fun startChromeInDocker() {
         try {
-            if(!chrome.isRunning) {
+            if (!chrome.isRunning) {
                 chrome.start() //TODO check if we need explicit stop, eg in JVM shutdown hook
             }
-        }catch (e : Exception){
-            LoggingUtil.getInfoLogger().error("It was not possible to start Chrome in Docker." +
-                    " Make sure you have Docker installed, and that it is up and running, with a working internet connection",
-            e)
+        } catch (e: Exception) {
+            LoggingUtil.getInfoLogger().error(
+                "It was not possible to start Chrome in Docker."+
+                        " Make sure you have Docker installed, and that it is up and running, with a working internet connection", e
+            )
             throw e
         }
-        driver = RemoteWebDriver(chrome.seleniumAddress, ChromeOptions())
+
+        driver = RemoteWebDriver(chrome.seleniumAddress, options)
+        driver.manage().window().setSize(Dimension(windowWidth, windowHeight))
     }
 
     fun stopChrome(){
