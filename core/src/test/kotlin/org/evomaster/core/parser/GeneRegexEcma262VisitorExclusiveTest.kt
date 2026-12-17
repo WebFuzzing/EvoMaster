@@ -1,5 +1,6 @@
 package org.evomaster.core.parser
 
+import org.antlr.v4.runtime.misc.ParseCancellationException
 import org.evomaster.core.search.gene.regex.RegexGene
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -18,7 +19,7 @@ class GeneRegexEcma262VisitorExclusiveTest : RegexTestTemplate() {
     fun testUnsatisfiableClassMakesItsAlternativeUnsatisfiable(){
         checkSamplesExactly("""^(a|[])$""", "a")
         checkSamplesExactly("""^(a|[^\s\S])$""", "a")
-        checkSamplesExactly("""^a$|[^\u0000-\uffff]""", "a")
+        checkSamplesExactly("""^a$|^[^\u0000-\uffff]$""", "a")
         checkSamplesExactly("""^([]|b|[^\d\D])$""", "b")
         checkSamplesExactly("""^((a|[])|b)$""", "a", "b")
         checkSamplesExactly("""^(a|[])b$""", "ab")
@@ -199,5 +200,33 @@ class GeneRegexEcma262VisitorExclusiveTest : RegexTestTemplate() {
         // (so the second repetition does not see the value of the first one)
         checkSamplesExactly("""^(\2two|(one)){2}$""", "twotwo", "twoone", "onetwo", "oneone")
         checkSamplesExactly("""^(\1two|(one)){2}$""", "twotwo", "twoone", "onetwo", "oneone")
+    }
+
+    @Test
+    fun testBackslashCThatIsNotAnEscape(){
+        // \c is an escape when followed by [a-zA-Z] or [a-zA-Z0-9_] within a class, otherwise it is a backslash and a c
+        // "\" is not a valid regex on JS, and LiteralBackslashBefore_c should not be allowed if not followed by c
+        assertThrows<ParseCancellationException> { createGene("""\""") }
+        // a backslash followed by c* (* applies only to c)
+        checkCanSample("""^\c*$""", listOf("\\", "\\c", "\\cc"), 100)
+        check("""^\c*$""", """^\\c*$""")
+        // a backslash and c, followed by 0*, or by _*
+        checkCanSample("""^\c0*$""", listOf("\\c", "\\c0", "\\c00"), 100)
+        check("""^\c0*$""", """^\\c0*$""")
+        checkCanSample("""^\c_*$""", listOf("\\c", "\\c_", "\\c__"), 100)
+        check("""^\c_*$""", """^\\c_*$""")
+        // other quantifiers
+        check("""^\c+$""", """^\\c+$""")
+        check("""^\c?$""", """^\\c?$""")
+        check("""^\c{2}$""", """^\\c{2}$""")
+        check("""^\c0{2}$""", """^\\c0{2}$""")
+        // the characters that come after \c do not form a \c escape
+        check("""^(\c)$""", """^(\\c)$""")
+        check("""^(?:\c|a)$""", """^(?:\\c|a)$""")
+        checkCanSample("""^[\c^]$""", listOf("\\", "c", "^"), 100)
+        // a letter makes it an escape and then the quantifier applies to it
+        checkCanSample("""^\ca*$""", listOf("", "\u0001", "\u0001\u0001"), 100)
+        check("""^\ca*$""", "^\u0001*$")
+        checkCanSample("""^\cc*$""", listOf("", "\u0003", "\u0003\u0003"), 100)
     }
 }

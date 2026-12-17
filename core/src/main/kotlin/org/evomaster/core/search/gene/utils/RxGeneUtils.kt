@@ -1,7 +1,9 @@
 package org.evomaster.core.search.gene.utils
 
 import org.evomaster.core.search.gene.Gene
+import org.evomaster.core.search.gene.regex.AssertionRxGene
 import org.evomaster.core.search.gene.regex.DisjunctionListRxGene
+import org.evomaster.core.search.gene.regex.DisjunctionRxGene
 import org.evomaster.core.search.gene.regex.QuantifierRxGene
 import org.evomaster.core.search.gene.regex.RxTerm
 
@@ -17,6 +19,27 @@ object RxGeneUtils {
      */
     fun <T> flatViewWithQuantifierTemplates(gene: T): List<Gene> where T : Gene, T : RxTerm =
         expand(gene)
+
+    /**
+     * Whether [gene] can only match at the start of the input, because it has an assertion that
+     * requires nothing before it ([AssertionRxGene.requiresEmptyBefore]), in all of its alternatives.
+     */
+    fun isStartAnchored(gene: Gene): Boolean = isAnchored(gene, atStart = true)
+
+    /**
+     * Whether [gene] can only match at the end of the input, because it has an assertion that
+     * requires nothing after it ([AssertionRxGene.requiresEmptyAfter]), in all of its alternatives.
+     * @see isStartAnchored
+     */
+    fun isEndAnchored(gene: Gene): Boolean = isAnchored(gene, atStart = false)
+
+    private fun isAnchored(gene: Gene, atStart: Boolean): Boolean = when (gene) {
+        is DisjunctionRxGene -> gene.terms.any { isAnchored(it, atStart) }
+        // all alternatives must be anchored to consider a disjList anchored, for example (^|.*) is not
+        is DisjunctionListRxGene -> gene.disjunctions.all { isAnchored(it, atStart) }
+        is AssertionRxGene -> if (atStart) gene.requiresEmptyBefore else gene.requiresEmptyAfter
+        else -> false
+    }
 
     /**
      * The numbers of the capture groups that are in [gene], or that are [gene] itself, including the ones inside the
