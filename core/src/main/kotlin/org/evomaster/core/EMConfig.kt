@@ -902,9 +902,15 @@ class EMConfig {
             throw ConfigProblemException("Seeding test cases is not supported for AsyncAPI services yet")
         }
 
-        if (asyncApiCompletion == AsyncApiCompletion.COVERAGE_STABLE && asyncApiSettleMs <= 0) {
-            throw ConfigProblemException("'asyncApiCompletion' ${AsyncApiCompletion.COVERAGE_STABLE} ends a" +
+        if (asyncApiCompletion != AsyncApiCompletion.FIXED && asyncApiSettleMs <= 0) {
+            throw ConfigProblemException("'asyncApiCompletion' $asyncApiCompletion ends a" +
                     " settle window early, so it needs one: set 'asyncApiSettleMs' to the longest wait to allow")
+        }
+
+        if (asyncApiCompletion == AsyncApiCompletion.HANDLER_RETURN && !instrumentMR_KAFKA) {
+            throw ConfigProblemException("'asyncApiCompletion' ${AsyncApiCompletion.HANDLER_RETURN} reads what the" +
+                    " instrumentation records of the messages the service consumes, which only Kafka's does so far:" +
+                    " set 'instrumentMR_KAFKA' to true")
         }
 
         if (problemType == ProblemType.RPC
@@ -3071,7 +3077,14 @@ class EMConfig {
          * Stop early once the service has gone `asyncApiStableMs` without reaching any coverage
          * objective for the first time, or improving one.
          */
-        COVERAGE_STABLE
+        COVERAGE_STABLE,
+
+        /**
+         * Stop early once the service has received at least one message from the address the
+         * action published to, and every thread that received one has gone back to its broker
+         * client for more. Read off the Kafka instrumentation (`instrumentMR_KAFKA`).
+         */
+        HANDLER_RETURN
     }
 
     @Experimental
@@ -3079,7 +3092,10 @@ class EMConfig {
             " driver's controller decides the service is done with a message. FIXED waits for the whole window." +
             " COVERAGE_STABLE ends it early once the service has gone asyncApiStableMs without reaching any new" +
             " code, or improving on what it reached. That is a heuristic: a handler that only runs code already" +
-            " covered earlier in the same test looks done too.")
+            " covered earlier in the same test looks done too. HANDLER_RETURN ends it once the service has received" +
+            " a message from the address published to, and every thread that received one has asked its broker" +
+            " client for more, as a consumer loop does when its handler returns. It needs instrumentMR_KAFKA, and is" +
+            " a heuristic too: work a handler hands off to another thread looks done as soon as it is handed off.")
     var asyncApiCompletion = AsyncApiCompletion.FIXED
 
     @Experimental

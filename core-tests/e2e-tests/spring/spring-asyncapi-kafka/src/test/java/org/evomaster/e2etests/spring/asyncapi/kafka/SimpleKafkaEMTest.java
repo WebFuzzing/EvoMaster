@@ -2,6 +2,7 @@ package org.evomaster.e2etests.spring.asyncapi.kafka;
 
 import com.foo.asyncapi.kafka.simple.SimpleKafkaController;
 import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiReplyDto;
+import org.evomaster.core.EMConfig;
 import org.evomaster.core.problem.asyncapi.data.AsyncApiCallResult;
 import org.evomaster.core.problem.asyncapi.data.AsyncApiIndividual;
 import org.evomaster.core.problem.asyncapi.data.AsyncApiOutcome;
@@ -24,7 +25,16 @@ public class SimpleKafkaEMTest extends AsyncApiTestBase {
 
     @BeforeAll
     public static void initClass() throws Exception {
-        AsyncApiTestBase.initClass(controller);
+
+        /*
+            The service is instrumented once, when started here. The Kafka replacements are off
+            by default and the handler-return run needs them; the other runs ignore what they
+            record.
+         */
+        EMConfig config = new EMConfig();
+        config.setInstrumentMR_KAFKA(true);
+
+        AsyncApiTestBase.initClass(controller, config);
     }
 
     @Test
@@ -140,6 +150,48 @@ public class SimpleKafkaEMTest extends AsyncApiTestBase {
                     assertTrue(countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.COVERAGE_STABLE)
                                     > countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.DEADLINE),
                             "most waits did not end on stable coverage");
+                    assertEquals(0, countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.INTERRUPTED),
+                            "a wait was interrupted");
+                },
+                3);
+    }
+
+    /**
+     * Each action ends once the service's consumer thread goes back to poll.
+     */
+    @Test
+    public void testRunEMWithHandlerReturn() throws Throwable {
+
+        runTestHandlingFlaky(
+                "SimpleKafkaHandlerReturnEM",
+                "org.foo.asyncapi.SimpleKafkaHandlerReturnEM",
+                40,
+                false,
+                (args) -> {
+
+                    setOption(args, "asyncApiReplyTimeoutMs", "3000");
+
+                    /*
+                        A window far longer than the service ever needs: a wait that went to the
+                        deadline would mean the end of the handler was never seen.
+                     */
+                    setOption(args, "asyncApiSettleMs", "5000");
+                    setOption(args, "asyncApiCompletion", "HANDLER_RETURN");
+                    setOption(args, "instrumentMR_KAFKA", "true");
+
+                    Solution<AsyncApiIndividual> solution = initAndRun(args);
+
+                    assertTrue(countOutcome(solution, AsyncApiOutcome.REPLIED) > 0, "nothing was answered");
+                    assertEquals(0, countOutcome(solution, AsyncApiOutcome.NO_REPLY), "a promised reply never came");
+                    assertEquals(0, countOutcome(solution, AsyncApiOutcome.PUBLISH_FAILED), "a message never left");
+                    assertReplyReached(solution, "foo", "result");
+                    assertReplyReached(solution, "bar", "result");
+                    assertEverySettled(solution);
+
+                    assertTrue(countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.HANDLER_RETURN) > 0,
+                            "no wait ended on the handler returning");
+                    assertEquals(0, countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.DEADLINE),
+                            "a wait went to the deadline, so the service was never seen done with a message");
                     assertEquals(0, countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.INTERRUPTED),
                             "a wait was interrupted");
                 },
