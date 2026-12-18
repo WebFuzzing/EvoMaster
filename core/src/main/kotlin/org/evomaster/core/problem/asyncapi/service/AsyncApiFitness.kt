@@ -442,6 +442,7 @@ class AsyncApiFitness : ApiWsFitness<AsyncApiIndividual>() {
                     dto.stableMs = config.asyncApiStableMs.toLong()
                     AsyncApiActionDto.MessageCompletionStrategy.COVERAGE_STABLE
                 }
+                EMConfig.AsyncApiCompletion.HANDLER_RETURN -> AsyncApiActionDto.MessageCompletionStrategy.HANDLER_RETURN
             }
         }
 

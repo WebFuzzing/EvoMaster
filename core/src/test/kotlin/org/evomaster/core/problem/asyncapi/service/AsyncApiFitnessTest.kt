@@ -776,6 +776,21 @@ class AsyncApiFitnessTest {
     }
 
     @Test
+    fun testHandlerReturnIsAskedFor() {
+
+        startNcs("--asyncApiSettleMs=2000", "--asyncApiCompletion=HANDLER_RETURN", "--instrumentMR_KAFKA=true") {
+            fireAndForget()
+        }
+
+        evaluate("bessj")
+
+        val dto = driver.published.single()
+        assertEquals(2000L, dto.settleMs)
+        assertEquals(AsyncApiActionDto.MessageCompletionStrategy.HANDLER_RETURN, dto.completion)
+        assertNull(dto.stableMs)
+    }
+
+    @Test
     fun testABlackBoxRunAsksForNoStableCoverageEither() {
 
         startNcs("$BLACK_BOX=true") { fireAndForget() }
