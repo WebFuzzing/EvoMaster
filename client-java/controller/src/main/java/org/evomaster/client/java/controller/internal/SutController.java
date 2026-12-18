@@ -1921,9 +1921,7 @@ public abstract class SutController implements SutHandler, CustomizationHandler 
      * @param address where the SUT receives messages from
      * @return the state, or null when unknown, eg because the SUT is not instrumented
      */
-    public MessageHandlingState getMessageHandlingState(String address) {
-        return null;
-    }
+    public abstract MessageHandlingState getMessageHandlingState(String address);
 
     protected BootTimeInfoDto getBootTimeInfoDto(BootTimeObjectiveInfo info){
         if (info == null)

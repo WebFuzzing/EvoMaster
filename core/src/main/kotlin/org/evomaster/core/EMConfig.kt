@@ -902,13 +902,8 @@ class EMConfig {
             throw ConfigProblemException("Seeding test cases is not supported for AsyncAPI services yet")
         }
 
-        if (asyncApiCompletion == AsyncApiCompletion.COVERAGE_STABLE && asyncApiSettleMs <= 0) {
-            throw ConfigProblemException("'asyncApiCompletion' ${AsyncApiCompletion.COVERAGE_STABLE} ends a" +
-                    " settle window early, so it needs one: set 'asyncApiSettleMs' to the longest wait to allow")
-        }
-
-        if (asyncApiCompletion == AsyncApiCompletion.HANDLER_RETURN && asyncApiSettleMs <= 0) {
-            throw ConfigProblemException("'asyncApiCompletion' ${AsyncApiCompletion.HANDLER_RETURN} ends a" +
+        if (asyncApiCompletion != AsyncApiCompletion.FIXED && asyncApiSettleMs <= 0) {
+            throw ConfigProblemException("'asyncApiCompletion' $asyncApiCompletion ends a" +
                     " settle window early, so it needs one: set 'asyncApiSettleMs' to the longest wait to allow")
         }
 

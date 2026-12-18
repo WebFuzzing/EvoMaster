@@ -928,24 +928,23 @@ internal class EMConfigTest{
         assertEquals(500, config.asyncApiStableMs)
     }
 
+    private fun parseWhiteBoxAsyncApi(vararg args: String) = EMConfig().apply {
+        updateProperties(EMConfig.getOptionParser().parse("--blackBox", "false", "--problemType", "ASYNCAPI", *args))
+    }
+
     @Test
     fun testCoverageStableNeedsASettleWindowToEndEarly(){
 
-        //in white-box, as the settle options are ignored in black-box
-        fun parse(vararg args: String) =
-            EMConfig().apply { updateProperties(EMConfig.getOptionParser().parse("--blackBox", "false", *args)) }
-
         val e = assertThrows<ConfigProblemException> {
-            parse("--problemType", "ASYNCAPI", "--asyncApiCompletion", "COVERAGE_STABLE")
+            parseWhiteBoxAsyncApi("--asyncApiCompletion", "COVERAGE_STABLE")
         }
         assertTrue(e.message!!.contains("asyncApiSettleMs"), e.message)
 
-        val config = parse("--problemType", "ASYNCAPI",
-            "--asyncApiCompletion", "COVERAGE_STABLE", "--asyncApiSettleMs", "2000")
+        val config = parseWhiteBoxAsyncApi("--asyncApiCompletion", "COVERAGE_STABLE", "--asyncApiSettleMs", "2000")
         assertEquals(EMConfig.AsyncApiCompletion.COVERAGE_STABLE, config.asyncApiCompletion)
 
         //and the defaults ask for no wait at all
-        val defaults = parse("--problemType", "ASYNCAPI")
+        val defaults = parseWhiteBoxAsyncApi()
         assertEquals(0, defaults.asyncApiSettleMs)
         assertEquals(EMConfig.AsyncApiCompletion.FIXED, defaults.asyncApiCompletion)
     }
@@ -953,21 +952,17 @@ internal class EMConfigTest{
     @Test
     fun testHandlerReturnNeedsASettleWindowAndTheKafkaInstrumentation(){
 
-        //in white-box, as the settle options are rejected in black-box
-        fun parse(vararg args: String) =
-            EMConfig().apply { updateProperties(EMConfig.getOptionParser().parse("--blackBox", "false", *args)) }
-
         val noWindow = assertThrows<ConfigProblemException> {
-            parse("--problemType", "ASYNCAPI", "--asyncApiCompletion", "HANDLER_RETURN", "--instrumentMR_KAFKA", "true")
+            parseWhiteBoxAsyncApi("--asyncApiCompletion", "HANDLER_RETURN", "--instrumentMR_KAFKA", "true")
         }
         assertTrue(noWindow.message!!.contains("asyncApiSettleMs"), noWindow.message)
 
         val noKafka = assertThrows<ConfigProblemException> {
-            parse("--problemType", "ASYNCAPI", "--asyncApiCompletion", "HANDLER_RETURN", "--asyncApiSettleMs", "2000")
+            parseWhiteBoxAsyncApi("--asyncApiCompletion", "HANDLER_RETURN", "--asyncApiSettleMs", "2000")
         }
         assertTrue(noKafka.message!!.contains("instrumentMR_KAFKA"), noKafka.message)
 
-        val config = parse("--problemType", "ASYNCAPI", "--asyncApiCompletion", "HANDLER_RETURN",
+        val config = parseWhiteBoxAsyncApi("--asyncApiCompletion", "HANDLER_RETURN",
             "--asyncApiSettleMs", "2000", "--instrumentMR_KAFKA", "true")
         assertEquals(EMConfig.AsyncApiCompletion.HANDLER_RETURN, config.asyncApiCompletion)
 

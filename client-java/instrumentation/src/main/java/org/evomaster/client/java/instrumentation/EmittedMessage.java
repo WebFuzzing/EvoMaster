@@ -1,5 +1,7 @@
 package org.evomaster.client.java.instrumentation;
 
+import org.evomaster.client.java.instrumentation.shared.MessagePayloadUtils;
+
 import java.io.Serializable;
 
 /**
@@ -49,24 +51,9 @@ public class EmittedMessage implements Serializable {
      */
     public EmittedMessage(String address, String payload, String payloadType) {
         this.address = address;
-        this.payload = cut(payload);
+        this.payload = MessagePayloadUtils.truncate(payload, MAX_TEXT_LENGTH);
         this.payloadTruncated = payload != null && payload.length() > MAX_TEXT_LENGTH;
         this.payloadType = payloadType;
-    }
-
-    /**
-     * Cut the text at {@link #MAX_TEXT_LENGTH} characters, one less if the cut would leave half
-     * of a surrogate pair at the end.
-     */
-    private static String cut(String text) {
-        if (text == null || text.length() <= MAX_TEXT_LENGTH) {
-            return text;
-        }
-        int end = MAX_TEXT_LENGTH;
-        if (Character.isHighSurrogate(text.charAt(end - 1)) && Character.isLowSurrogate(text.charAt(end))) {
-            end--;
-        }
-        return text.substring(0, end);
     }
 
     public String getAddress() {

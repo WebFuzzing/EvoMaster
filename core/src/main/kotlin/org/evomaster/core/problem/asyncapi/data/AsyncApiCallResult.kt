@@ -1,11 +1,12 @@
 package org.evomaster.core.problem.asyncapi.data
 
 import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.evomaster.client.java.controller.api.dto.EmittedMessageDto
 import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiReplyDto
+import org.evomaster.client.java.instrumentation.shared.MessagePayloadUtils
 import org.evomaster.core.problem.enterprise.EnterpriseActionResult
 import org.evomaster.core.search.action.Action
+import org.evomaster.core.utils.JsonSupport
 
 /**
  * What happened when one message was published: the outcome, and the reply when there was one.
@@ -53,10 +54,8 @@ class AsyncApiCallResult : EnterpriseActionResult {
         const val EMITTED_PAYLOAD_MAX_LENGTH = 1024
 
         /**
-         * Writes and reads the emitted messages, which a result can only hold as a string.
+         * Type used to read the list of messages stored as JSON in this result.
          */
-        private val mapper = ObjectMapper()
-
         private val emittedMessagesType = object : TypeReference<List<EmittedMessageDto>>() {}
     }
 
@@ -136,7 +135,7 @@ class AsyncApiCallResult : EnterpriseActionResult {
      * of the payload.
      */
     fun setEmittedMessages(messages: List<EmittedMessageDto>) {
-        addResultValue(EMITTED_MESSAGES, mapper.writeValueAsString(messages.map { slim(it) }))
+        addResultValue(EMITTED_MESSAGES, JsonSupport.JACKSON.writeValueAsString(messages.map { slim(it) }))
     }
 
     /**
@@ -144,25 +143,11 @@ class AsyncApiCallResult : EnterpriseActionResult {
      */
     private fun slim(message: EmittedMessageDto): EmittedMessageDto {
 
-        val payload = message.payload
-        val cut = payload != null && payload.length > EMITTED_PAYLOAD_MAX_LENGTH
-
         return EmittedMessageDto().apply {
             address = message.address
             payloadType = message.payloadType
-            if (cut) {
-                //not between the two halves of a surrogate pair, which would leave half a character
-                val end = if (Character.isHighSurrogate(payload!![EMITTED_PAYLOAD_MAX_LENGTH - 1])) {
-                    EMITTED_PAYLOAD_MAX_LENGTH - 1
-                } else {
-                    EMITTED_PAYLOAD_MAX_LENGTH
-                }
-                this.payload = payload.substring(0, end)
-                payloadTruncated = true
-            } else {
-                this.payload = payload
-                payloadTruncated = message.payloadTruncated
-            }
+            payload = MessagePayloadUtils.truncate(message.payload, EMITTED_PAYLOAD_MAX_LENGTH)
+            payloadTruncated = if (payload != message.payload) true else message.payloadTruncated
         }
     }
 
@@ -171,7 +156,7 @@ class AsyncApiCallResult : EnterpriseActionResult {
      * none was recorded
      */
     fun getEmittedMessages(): List<EmittedMessageDto> =
-        getResultValue(EMITTED_MESSAGES)?.let { mapper.readValue(it, emittedMessagesType) } ?: listOf()
+        getResultValue(EMITTED_MESSAGES)?.let { JsonSupport.JACKSON.readValue(it, emittedMessagesType) } ?: listOf()
 
     /**
      * The lines the driver rendered for a generated test, or empty when it rendered none.
