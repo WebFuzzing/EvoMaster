@@ -868,6 +868,7 @@ public class EMController {
 
                 AsyncApiReplyDto replyDto = new AsyncApiReplyDto();
                 replyDto.index = index;
+                boolean wasDriver = ExecutionTracer.isExecutingDriverAction();
 
                 try {
                     /*
@@ -889,7 +890,7 @@ public class EMController {
                     replyDto.errorMessage = msg;
                     return Response.status(500).entity(WrappedResponseDto.withData(replyDto)).build();
                 } finally {
-                    ExecutionTracer.setExecutingDriverAction(false);
+                    ExecutionTracer.setExecutingDriverAction(wasDriver);
                 }
 
                 if (!Boolean.TRUE.equals(replyDto.published)) {
