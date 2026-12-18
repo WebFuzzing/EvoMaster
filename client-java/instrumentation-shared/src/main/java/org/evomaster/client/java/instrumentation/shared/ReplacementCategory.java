@@ -63,7 +63,7 @@ public enum ReplacementCategory {
     DYNAMODB,
 
     /**
-     * Replacements that track the messages a service consumes from and emits to Kafka
+     * Replacements that track the messages a service consumes from Kafka
      */
     KAFKA
 }

@@ -56,8 +56,6 @@ public class ReplacementList {
                     new KafkaConsumerInterfaceClassReplacement(),
                     new KafkaConsumerInterfaceLegacyPollClassReplacement(),
                     new KafkaConsumerLegacyPollClassReplacement(),
-                    new KafkaProducerClassReplacement(),
-                    new KafkaProducerInterfaceClassReplacement(),
                     new KotlinIntrinsicsClassReplacement(),
                     new JacksonObjectMapperClassReplacement(),
                     new JacksonObjectReaderClassReplacement(),

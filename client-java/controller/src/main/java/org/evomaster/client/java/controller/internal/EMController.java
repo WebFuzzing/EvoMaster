@@ -25,7 +25,6 @@ import org.evomaster.client.java.controller.neo4j.data.Neo4jGraph;
 import org.evomaster.client.java.controller.redis.RedisCommandExecutor;
 import org.evomaster.client.java.controller.redis.ReflectionBasedRedisClient;
 import org.evomaster.client.java.instrumentation.AdditionalInfo;
-import org.evomaster.client.java.instrumentation.EmittedMessage;
 import org.evomaster.client.java.instrumentation.InputProperties;
 import org.evomaster.client.java.instrumentation.TargetInfo;
 import org.evomaster.client.java.instrumentation.shared.StringSpecializationInfo;
@@ -607,15 +606,6 @@ public class EMController {
         assert trackRequestSource(httpServletRequest);
     }
 
-    private static EmittedMessageDto toDto(EmittedMessage message) {
-        EmittedMessageDto dto = new EmittedMessageDto();
-        dto.address = message.getAddress();
-        dto.payload = message.getPayload();
-        dto.payloadTruncated = message.isPayloadTruncated();
-        dto.payloadType = message.getPayloadType();
-        return dto;
-    }
-
     private Response computeTestResults(
             Set<Integer> ids,
             boolean killSwitch,
@@ -688,9 +678,6 @@ public class EMController {
                                         des.getRemotePort()
                                 )
                         ).collect(Collectors.toList());
-                        info.emittedMessages = a.getEmittedMessagesView().stream()
-                                .map(EMController::toDto)
-                                .collect(Collectors.toList());
                         info.stringSpecializations = new LinkedHashMap<>();
                         for (Map.Entry<String, Set<StringSpecializationInfo>> entry :
                                 a.getStringSpecializationsView().entrySet()) {
@@ -921,8 +908,7 @@ public class EMController {
                     was already turned off for this action by newAction above, and must stay
                     off for the service's threads, not only this one.
                  */
-                asyncApiSettle.settle(dto.asyncApiCall, replyDto,
-                        sutController::getObjectiveUpdateCount, sutController::getMessageHandlingState);
+                asyncApiSettle.settle(dto.asyncApiCall, replyDto, sutController::getObjectiveUpdateCount);
 
                 return Response.status(200).entity(WrappedResponseDto.withData(replyDto)).build();
             }

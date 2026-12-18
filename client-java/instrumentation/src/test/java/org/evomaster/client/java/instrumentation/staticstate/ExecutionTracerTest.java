@@ -1,7 +1,6 @@
 package org.evomaster.client.java.instrumentation.staticstate;
 
 import org.evomaster.client.java.instrumentation.Action;
-import org.evomaster.client.java.instrumentation.EmittedMessage;
 import org.evomaster.client.java.instrumentation.shared.TaintInputName;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,8 +18,6 @@ public class ExecutionTracerTest {
      * A numeric comparison reports three objectives at once: less than, equal and greater than.
      */
     private static final int OBJECTIVES_PER_COMPARISON = 3;
-
-    private static final String TOPIC = "replies";
 
     private static final long JOIN_TIMEOUT_MS = 10_000;
 
@@ -171,16 +168,5 @@ public class ExecutionTracerTest {
         }
 
         assertFalse(ExecutionTracer.isExecutingDriverAction());
-    }
-
-    @Test
-    public void testWhatTheSutEmitsIsRecordedForTheCurrentAction() {
-
-        EmittedMessage message = new EmittedMessage(TOPIC, null, null);
-
-        ExecutionTracer.addEmittedMessage(message);
-
-        assertEquals(Collections.singletonList(message),
-                ExecutionTracer.exposeAdditionalInfoList().get(0).getEmittedMessagesView());
     }
 }
