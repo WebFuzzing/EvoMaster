@@ -266,6 +266,18 @@ public class EMControllerTest {
     }
 
     @Test
+    public void testNestedPublishPreservesTheOuterDriverMark() {
+        ExecutionTracer.setExecutingDriverAction(true);
+        try {
+            driver.fails = true;
+            assertEquals(SERVER_ERROR, publish(null).getStatus());
+            assertTrue(ExecutionTracer.isExecutingDriverAction());
+        } finally {
+            ExecutionTracer.setExecutingDriverAction(false);
+        }
+    }
+
+    @Test
     public void testTheDriverMarkIsClearedWhenTheDriverFails() {
 
         driver.fails = true;

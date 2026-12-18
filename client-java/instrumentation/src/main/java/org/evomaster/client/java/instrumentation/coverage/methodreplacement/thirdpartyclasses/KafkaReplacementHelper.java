@@ -117,11 +117,14 @@ final class KafkaReplacementHelper {
         try {
             List<String> received = new ArrayList<>();
             for (Object record : (Iterable<?>) records) {
-                String topic = (String) call(record, TOPIC);
-                if (topic == null) {
-                    continue;
+                try {
+                    String topic = (String) call(record, TOPIC);
+                    if (topic != null) {
+                        received.add(topic);
+                    }
+                } catch (Exception e) {
+                    SimpleLogger.uniqueWarn("Failed to read the topic of a Kafka record: " + e);
                 }
-                received.add(topic);
             }
             AsyncMessageTracker.received(received);
         } catch (Exception e) {
