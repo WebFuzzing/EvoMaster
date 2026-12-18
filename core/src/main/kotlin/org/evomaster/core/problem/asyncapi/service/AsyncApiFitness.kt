@@ -6,11 +6,12 @@ import com.google.inject.Inject
 import com.webfuzzing.asyncapi.models.AsyncApiChannel
 import com.webfuzzing.asyncapi.models.AsyncApiCorrelationId
 import com.webfuzzing.asyncapi.models.AsyncApiReply
+import org.evomaster.client.java.controller.api.dto.AdditionalInfoDto
+import org.evomaster.client.java.controller.api.dto.EmittedMessageDto
 import org.evomaster.client.java.controller.api.dto.SutInfoDto
 import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiActionDto
 import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiReplyDto
 import org.evomaster.core.EMConfig
-import org.evomaster.core.Lazy
 import org.evomaster.core.database.sql.SqlAction
 import org.evomaster.core.logging.LoggingUtil
 import org.evomaster.core.problem.api.service.ApiWsFitness
@@ -154,7 +155,17 @@ class AsyncApiFitness : ApiWsFitness<AsyncApiIndividual>() {
                 ?: return null
             handleExtra(dto, fv)
 
-            if (epc.isInSearch() && config.isEnabledTaintAnalysis()) {
+            // Only publications receive an action index. SQL initialization results have no entry.
+            val publications = actionResults.filterIsInstance<AsyncApiCallResult>()
+            val infos = dto.additionalInfoList
+            if (infos.size > publications.size) {
+                log.warn("Ignoring additional information for {} actions with only {} AsyncAPI results",
+                    infos.size, publications.size)
+            } else {
+                recordEmittedMessages(infos, publications)
+            }
+
+            if (infos.size <= publications.size && epc.isInSearch() && config.isEnabledTaintAnalysis()) {
                 /*
                     A tainted string in a payload or a header reaches the service inside the
                     message. The analysis matches what the service reports against the genes of
@@ -165,8 +176,7 @@ class AsyncApiFitness : ApiWsFitness<AsyncApiIndividual>() {
 
                     Only during the search, as for REST and GraphQL: nothing mutates the genes later.
                  */
-                Lazy.assert { dto.additionalInfoList.size <= actionResults.count { it is AsyncApiCallResult } }
-                TaintAnalysis.doTaintAnalysis(individual, dto.additionalInfoList, randomness, config)
+                TaintAnalysis.doTaintAnalysis(individual, infos, randomness, config)
             }
         }
 
@@ -178,6 +188,22 @@ class AsyncApiFitness : ApiWsFitness<AsyncApiIndividual>() {
             index = time.evaluatedIndividuals,
             config = config
         )
+    }
+
+    /**
+     * Keep on the result of each action the messages the service emitted while it was being
+     * handled, as the instrumentation of the service's broker client recorded them.
+     *
+     * Publications are indexed consecutively from zero. The loop stops at the first failure,
+     * so an unreachable driver can leave a trailing result without an entry in [infos].
+     */
+    private fun recordEmittedMessages(infos: List<AdditionalInfoDto>, results: List<AsyncApiCallResult>) {
+        infos.zip(results).forEach { (info, result) ->
+            val emitted: List<EmittedMessageDto>? = info.emittedMessages
+            if (!emitted.isNullOrEmpty()) {
+                result.setEmittedMessages(emitted)
+            }
+        }
     }
 
     /**

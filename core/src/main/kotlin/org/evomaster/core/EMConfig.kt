@@ -2453,7 +2453,7 @@ class EMConfig {
     var instrumentMR_REDIS = false
 
     @Cfg("Execute instrumentation for method replace with category KAFKA." +
-            " It records the messages the SUT consumes from Kafka." +
+            " It records the messages the SUT consumes from and emits to Kafka." +
             " AsyncAPI uses these observations only in white-box mode." +
             " Note: this applies only for languages in which instrumentation is applied at runtime, like Java/Kotlin" +
             " on the JVM.")

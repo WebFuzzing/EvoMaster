@@ -67,6 +67,9 @@ public class ListenerKafkaHandlerReturnEMTest extends AsyncApiTestBase {
                             "a wait went to the deadline, so the listener was never seen returning");
                     assertEquals(0, countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.INTERRUPTED),
                             "a wait was interrupted");
+
+                    //the service publishes nothing, so nothing is recorded as emitted
+                    assertTrue(emittedMessagesOf(solution).isEmpty(), "emitted: " + emittedMessagesOf(solution));
                 },
                 5);
     }
