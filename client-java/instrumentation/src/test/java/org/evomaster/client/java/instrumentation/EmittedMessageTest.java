@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,6 +25,17 @@ public class EmittedMessageTest {
             text.append(s);
         }
         return text.toString();
+    }
+
+    @Test
+    public void testConcurrentEmissionsRespectTheActionLimit() {
+        AdditionalInfo info = new AdditionalInfo();
+        EmittedMessage message = new EmittedMessage(TOPIC, "{}", String.class.getName());
+
+        IntStream.range(0, AdditionalInfo.MAX_EMITTED_MESSAGES * 10)
+                .parallel().forEach(i -> info.addEmittedMessage(message));
+
+        assertEquals(AdditionalInfo.MAX_EMITTED_MESSAGES, info.getEmittedMessagesView().size());
     }
 
     @Test

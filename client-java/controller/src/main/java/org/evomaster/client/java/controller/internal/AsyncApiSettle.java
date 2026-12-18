@@ -152,22 +152,23 @@ public class AsyncApiSettle {
             return waitUntil(deadline);
         }
 
-        while (true) {
+        while (clock.nowMs() < deadline) {
             MessageHandlingState state = SupplierUtils.getOrNullOnFailure(() -> messageHandling.apply(address),
                     MESSAGE_HANDLING_FAILURE_WARNING);
             if (state == null) {
                 return waitUntil(deadline);
             }
+            // An external agent can answer after the settle window has expired.
+            long now = clock.nowMs();
+            if (now >= deadline) {
+                break;
+            }
             if (state.isHandled()) {
                 return AsyncApiReplyDto.SettleEndReason.HANDLER_RETURN;
             }
-
-            long now = clock.nowMs();
-            if (now >= deadline) {
-                return AsyncApiReplyDto.SettleEndReason.DEADLINE;
-            }
             sleeper.sleep(Math.min(POLL_INTERVAL_MS, deadline - now));
         }
+        return AsyncApiReplyDto.SettleEndReason.DEADLINE;
     }
 
     /**

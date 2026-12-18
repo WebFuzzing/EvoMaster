@@ -389,6 +389,30 @@ public class AsyncApiSettleTest {
     }
 
     @Test
+    public void testNoHandlerPollAtTheDeadline() {
+        AsyncApiReplyDto reply = new AsyncApiReplyDto();
+        settleThatSleeps().settle(untilHandled(), reply, NO_COVERAGE, address -> {
+            assertTrue(now - START < SETTLE_MS);
+            return BEING_HANDLED;
+        });
+
+        assertEquals(AsyncApiReplyDto.SettleEndReason.DEADLINE, reply.settleEndedBy);
+        assertEquals(SETTLE_MS, reply.settleWaitedMs);
+    }
+
+    @Test
+    public void testHandlerStateReadAfterTheDeadlineIsTooLate() {
+        AsyncApiReplyDto reply = new AsyncApiReplyDto();
+        settleThatSleeps().settle(untilHandled(), reply, NO_COVERAGE, address -> {
+            now += SETTLE_MS + 1;
+            return HANDLED;
+        });
+
+        assertEquals(AsyncApiReplyDto.SettleEndReason.DEADLINE, reply.settleEndedBy);
+        assertEquals(SETTLE_MS + 1, reply.settleWaitedMs);
+    }
+
+    @Test
     public void testTheDeadlineCapsAHandlerThatNeverReturns() {
 
         AsyncApiReplyDto reply = new AsyncApiReplyDto();

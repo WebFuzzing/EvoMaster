@@ -9,8 +9,8 @@ import org.evomaster.client.java.utils.SimpleLogger;
 import java.io.Serializable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
@@ -219,9 +219,10 @@ public class AdditionalInfo implements Serializable {
 
     public void addEmittedMessage(EmittedMessage message){
         Objects.requireNonNull(message);
-        //checked and added separately, so a burst on several threads can go a little over: harmless
-        if(emittedMessages.size() < MAX_EMITTED_MESSAGES) {
-            emittedMessages.add(message);
+        synchronized (emittedMessages) {
+            if (emittedMessages.size() < MAX_EMITTED_MESSAGES) {
+                emittedMessages.add(message);
+            }
         }
     }
 
