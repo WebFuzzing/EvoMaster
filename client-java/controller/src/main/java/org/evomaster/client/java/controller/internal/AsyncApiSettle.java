@@ -85,9 +85,10 @@ public class AsyncApiSettle {
     /**
      * As {@link #settle(AsyncApiActionDto, AsyncApiReplyDto, Supplier)}, for every completion.
      *
-     * @param messageHandling   reads what the SUT received from an address in the current action,
-     *                          and how much of it it handled, or null when that cannot be known.
-     *                          Only read, with {@link AsyncApiActionDto#address}, for
+     * @param messageHandling   non-null function that returns the handling state for the current
+     *                          action, or returns null if the state is unknown. A null result
+     *                          means waiting out the remaining window.
+     *                          Only called with {@link AsyncApiActionDto#address} for
      *                          {@link AsyncApiActionDto.MessageCompletionStrategy#HANDLER_RETURN}
      */
     public void settle(

@@ -313,6 +313,18 @@ public class EMControllerTest {
     }
 
     @Test
+    public void testNestedPublishPreservesTheOuterDriverMark() {
+        ExecutionTracer.setExecutingDriverAction(true);
+        try {
+            driver.fails = true;
+            assertEquals(SERVER_ERROR, publish(null).getStatus());
+            assertTrue(ExecutionTracer.isExecutingDriverAction());
+        } finally {
+            ExecutionTracer.setExecutingDriverAction(false);
+        }
+    }
+
+    @Test
     public void testTheDriverMarkIsClearedWhenTheDriverFails() {
 
         driver.fails = true;
@@ -371,7 +383,16 @@ public class EMControllerTest {
     }
 
     @Test
-    public void testWhatTheSutEmittedAndConsumedReachesTheTestResults() {
+    public void testNewTestClearsEmissionsFromServiceStartup() {
+        ExecutionTracer.addEmittedMessage(new EmittedMessage(ADDRESS, "startup", String.class.getName()));
+        driver.newTest();
+
+        assertEquals(OK, publish(null).getStatus());
+        assertTrue(ExecutionTracer.exposeAdditionalInfoList().get(0).getEmittedMessagesView().isEmpty());
+    }
+
+    @Test
+    public void testWhatTheSutEmittedReachesTheTestResults() {
 
         ExecutionTracer.addEmittedMessage(new EmittedMessage(ADDRESS, PAYLOAD, String.class.getName()));
 

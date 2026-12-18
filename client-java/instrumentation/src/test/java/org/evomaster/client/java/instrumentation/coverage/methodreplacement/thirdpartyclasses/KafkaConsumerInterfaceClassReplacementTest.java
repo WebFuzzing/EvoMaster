@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -100,6 +101,29 @@ public class KafkaConsumerInterfaceClassReplacementTest {
 
         assertTrue(records.isEmpty());
         assertEquals(0, state().getReceived());
+    }
+
+    @Test
+    public void testUnreadableTopicDoesNotHideOtherRecordsInTheBatch() {
+        ConsumerRecord<String, String> broken = new ConsumerRecord<String, String>(TOPIC, 0, 1, "k", "v") {
+            @Override
+            public String topic() {
+                throw new IllegalStateException("unreadable topic");
+            }
+        };
+        ConsumerRecords<String, String> batch = new ConsumerRecords<>(Collections.singletonMap(PARTITION,
+                Arrays.asList(new ConsumerRecord<>(TOPIC, 0, 0, "a", "a"), broken,
+                        new ConsumerRecord<>(TOPIC, 0, 2, "b", "b"))));
+        MockConsumer<String, String> consumer = new MockConsumer<String, String>(OffsetResetStrategy.EARLIEST) {
+            @Override
+            public ConsumerRecords<String, String> poll(Duration timeout) {
+                return batch;
+            }
+        };
+
+        assertSame(batch, KafkaConsumerInterfaceClassReplacement.poll(consumer, WAIT));
+        assertEquals(2, state().getReceived());
+        assertEquals(2, state().getUnhandled());
     }
 
     @Test

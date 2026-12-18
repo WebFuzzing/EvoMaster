@@ -15,6 +15,10 @@ import org.evomaster.client.java.instrumentation.shared.StringSpecialization
 import org.evomaster.client.java.instrumentation.shared.TaintInputName
 import org.evomaster.client.java.instrumentation.shared.TaintType
 import org.evomaster.core.EMConfig
+import org.evomaster.core.TestUtils
+import org.evomaster.core.database.sql.SqlAction
+import org.evomaster.core.database.sql.SqlActionResult
+import org.evomaster.core.search.gene.placeholder.ImmutableDataHolderGene
 import org.evomaster.core.problem.asyncapi.data.AsyncApiAction
 import org.evomaster.core.problem.asyncapi.data.AsyncApiCallResult
 import org.evomaster.core.problem.asyncapi.data.AsyncApiIndividual
@@ -834,6 +838,39 @@ class AsyncApiFitnessTest {
         assertTrue(results[1].getEmittedMessages().isEmpty())
         //and a copy of the result keeps them
         assertEquals(BESSJ_REPLY, results[0].copy().getEmittedMessages().single().address)
+    }
+
+    @Test
+    fun testSqlInitializationDoesNotShiftEmittedMessages() {
+        startNcs { fireAndForget() }
+        driver.testResults = { TestResultsDto().apply {
+            additionalInfoList.add(emitted(BESSJ_REPLY))
+            additionalInfoList.add(AdditionalInfoDto())
+        } }
+        val individual = AsyncApiTestInjector.individualOf(injector, "bessj", "expint")
+        val sql = TestUtils.generateFakeDbAction(2L, 2L)
+        val existing = SqlAction(sql.table, sql.selectedColumns, 1L,
+            listOf(ImmutableDataHolderGene("Id", "1", false)), representExistingData = true)
+        existing.doInitialize()
+        individual.addInitializingDbActions(actions = listOf(existing))
+
+        val evaluated = AsyncApiTestInjector.evaluate(injector, individual)
+
+        assertTrue(evaluated.seeResults().first() is SqlActionResult)
+        val messages = results(evaluated)
+        assertEquals(BESSJ_REPLY, messages[0].getEmittedMessages().single().address)
+        assertTrue(messages[1].getEmittedMessages().isEmpty())
+    }
+
+    @Test
+    fun testExtraEntriesAreNotAttributedToTheWrongAction() {
+        startNcs { fireAndForget() }
+        driver.testResults = { TestResultsDto().apply {
+            additionalInfoList.add(emitted("unexpected"))
+            additionalInfoList.add(emitted(BESSJ_REPLY))
+        } }
+
+        assertTrue(results(evaluate("bessj")).single().getEmittedMessages().isEmpty())
     }
 
     @Test

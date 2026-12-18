@@ -46,10 +46,9 @@ class AsyncApiCallResult : EnterpriseActionResult {
         private const val SCRIPT_SEPARATOR = "\n"
 
         /**
-         * How many characters of the payload of an emitted message a result keeps. Results are
-         * kept for every action in the archive, and the instrumentation's own cut, at a few
-         * thousand characters, is more than a generated test needs. A payload cut here is
-         * flagged as truncated, and is not asserted on.
+         * Independent limit in UTF-16 code units for each payload kept in the search archive.
+         * Java instrumentation already caps the transmitted text at 4096 units. Preserve any
+         * earlier truncation flag so generated assertions never rely on partial text.
          */
         const val EMITTED_PAYLOAD_MAX_LENGTH = 1024
 
@@ -141,14 +140,11 @@ class AsyncApiCallResult : EnterpriseActionResult {
     /**
      * A copy of [message] with only what a result keeps of it.
      */
-    private fun slim(message: EmittedMessageDto): EmittedMessageDto {
-
-        return EmittedMessageDto().apply {
-            address = message.address
-            payloadType = message.payloadType
-            payload = MessagePayloadUtils.truncate(message.payload, EMITTED_PAYLOAD_MAX_LENGTH)
-            payloadTruncated = if (payload != message.payload) true else message.payloadTruncated
-        }
+    private fun slim(message: EmittedMessageDto): EmittedMessageDto = EmittedMessageDto().apply {
+        address = message.address
+        payloadType = message.payloadType
+        payload = MessagePayloadUtils.truncate(message.payload, EMITTED_PAYLOAD_MAX_LENGTH)
+        payloadTruncated = if (payload != message.payload) true else message.payloadTruncated
     }
 
     /**

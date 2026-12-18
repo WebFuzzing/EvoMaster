@@ -18,7 +18,8 @@ public class EmittedMessageDto {
     public String payload;
 
     /**
-     * Whether {@link #payload} was cut because it was too long. Null if not known.
+     * Whether {@link #payload} was shortened. The Java controller always supplies this flag.
+     * It is null if a driver omits it or cannot determine whether the text was cut.
      */
     public Boolean payloadTruncated;
 

@@ -124,9 +124,9 @@ public class AsyncMessageTracker {
         }
         /*
             The action index is read before taking this lock, so it is never held while waiting for
-            ExecutionTracer's. A reset can then come in between, and the batch would land in the next
-            test under an index of the previous one. The generation, read before the index, detects
-            that: if it changed by the time the lock is held, the batch is dropped.
+            ExecutionTracer's. A test reset can happen either before or after we read the index.
+            Read the generation first and check it under the tracker lock so neither interleaving
+            can put this batch into the next test.
          */
         long readInGeneration = generation;
         int actionIndex = ExecutionTracer.getActionIndex();
@@ -162,6 +162,9 @@ public class AsyncMessageTracker {
     }
 
     /**
+     * Read while the current action is open. The snapshot is only meaningful within that
+     * action, as a test reset clears all progress and action indices are reused.
+     *
      * @param address where messages come from, eg a Kafka topic
      * @return what the SUT received from {@code address} in the current action, and how much of
      * it is handled. Never null: nothing received reads as all zeros.

@@ -11,8 +11,11 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 
@@ -21,18 +24,10 @@ import java.util.concurrent.Future;
  * and emitted. kafka-clients is not a dependency of EvoMaster, so records are only read by
  * reflection.
  *
- * Two kinds of calls are never recorded:
- * <ul>
- *     <li>those made on the thread running the driver's executeAsyncApiAction, while it runs, see
- *     {@link ExecutionTracer#isExecutingDriverAction()};</li>
- *     <li>those made from inside another replaced call on the same thread. A producer that wraps
- *     another one, as Spring Kafka's CloseSafeProducer does, sends each record twice through the
- *     {@code Producer} interface, and KafkaProducer.send(record) calls send(record, null) on
- *     itself. Both inner calls are replaced as well, since library code is instrumented too, and
- *     would otherwise record the same message again. The price: a send that the code of a
- *     callback or of a custom producer makes, on the same thread, from inside another send, is
- *     not recorded either.</li>
- * </ul>
+ * Calls on the thread running executeAsyncApiAction belong to the driver. For the service,
+ * nested polls count once. Producer wrappers and overloads can forward the same record through
+ * multiple instrumented sends. Only the outer call records it, but a callback sending a different
+ * record on the same thread is tracked independently.
  */
 final class KafkaReplacementHelper {
 
@@ -100,10 +95,11 @@ final class KafkaReplacementHelper {
     private static final ThreadLocal<int[]> pollDepth = ThreadLocal.withInitial(() -> new int[1]);
 
     /**
-     * How deep the current thread is in replaced send calls. A send made while this is above zero
-     * is inside another send on the same thread, and is not recorded.
+     * Compare by identity so tracking never runs the payload's equals or hashCode.
+     * Only records on the current thread's active send stack are retained.
      */
-    private static final ThreadLocal<int[]> sendDepth = ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<Set<Object>> activeSends =
+            ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
 
     private KafkaReplacementHelper() {
     }
@@ -150,8 +146,7 @@ final class KafkaReplacementHelper {
     }
 
     /**
-     * Call the original send, and record the record as emitted if the call returned. A future that
-     * then fails still counts: the SUT did emit it.
+     * Record each send when it returns, even if its future later fails.
      */
     static Future<?> send(ThirdPartyMethodReplacementClass singleton, String id, Object producer, Object record, Object... args) {
 
@@ -161,26 +156,32 @@ final class KafkaReplacementHelper {
         allArgs[0] = record;
         System.arraycopy(args, 0, allArgs, 1, args.length);
 
-        int[] depth = sendDepth.get();
-        if (depth[0] > 0 || ExecutionTracer.isExecutingDriverAction()) {
+        if (ExecutionTracer.isExecutingDriverAction()) {
             return (Future<?>) invoke(original, producer, allArgs);
         }
 
-        depth[0]++;
+        Set<Object> active = activeSends.get();
+        if (!active.add(record)) {
+            return (Future<?>) invoke(original, producer, allArgs);
+        }
         try {
             Future<?> result = (Future<?>) invoke(original, producer, allArgs);
             recordEmitted(record);
             return result;
         } finally {
-            depth[0]--;
+            active.remove(record);
+            if (active.isEmpty()) {
+                activeSends.remove();
+            }
         }
     }
 
     private static Object invoke(Method original, Object target, Object... args) {
         try {
             return original.invoke(target, args);
-        } catch (IllegalAccessException e) {
-            throw new RuntimeException(e);
+        } catch (IllegalAccessException | IllegalArgumentException e) {
+            throw new IllegalStateException("Cannot invoke Kafka method " + original + " on "
+                    + target.getClass().getName(), e);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
             if (cause instanceof RuntimeException) {
@@ -201,11 +202,14 @@ final class KafkaReplacementHelper {
         try {
             List<String> received = new ArrayList<>();
             for (Object record : (Iterable<?>) records) {
-                String topic = (String) call(record, TOPIC);
-                if (topic == null) {
-                    continue;
+                try {
+                    String topic = (String) call(record, TOPIC);
+                    if (topic != null) {
+                        received.add(topic);
+                    }
+                } catch (Exception e) {
+                    SimpleLogger.uniqueWarn("Failed to read the topic of a Kafka record: " + e);
                 }
-                received.add(topic);
             }
             AsyncMessageTracker.received(received);
         } catch (Exception e) {

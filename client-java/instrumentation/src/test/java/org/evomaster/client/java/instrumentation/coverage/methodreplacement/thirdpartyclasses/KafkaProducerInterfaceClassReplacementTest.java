@@ -123,6 +123,33 @@ public class KafkaProducerInterfaceClassReplacementTest {
     }
 
     @Test
+    public void testSynchronousCallbackCanSendAnotherRecordWithTheSameContents() {
+        MockProducer<String, Object> producer = producer();
+        ProducerRecord<String, Object> outer = record(PAYLOAD);
+        ProducerRecord<String, Object> inner = record(PAYLOAD);
+        Callback callback = (metadata, failure) -> KafkaProducerInterfaceClassReplacement.send(producer, inner);
+
+        KafkaProducerInterfaceClassReplacement.send(producer, outer, callback);
+
+        assertEquals(2, producer.history().size());
+        assertEquals(2, emitted().size());
+    }
+
+    @Test
+    public void testRecordCanBeSentAgainAfterFailureAndSuccess() {
+        MockProducer<String, Object> closed = producer();
+        closed.close();
+        ProducerRecord<String, Object> record = record(PAYLOAD);
+        assertThrows(IllegalStateException.class, () -> KafkaProducerInterfaceClassReplacement.send(closed, record));
+
+        MockProducer<String, Object> producer = producer();
+        KafkaProducerInterfaceClassReplacement.send(producer, record);
+        KafkaProducerInterfaceClassReplacement.send(producer, record);
+
+        assertEquals(2, emitted().size());
+    }
+
+    @Test
     public void testBytesAreReadAsUtf8() {
 
         KafkaProducerInterfaceClassReplacement.send(producer(), record(NON_ASCII.getBytes(StandardCharsets.UTF_8)));

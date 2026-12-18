@@ -219,6 +219,7 @@ public class AdditionalInfo implements Serializable {
 
     public void addEmittedMessage(EmittedMessage message){
         Objects.requireNonNull(message);
+        // The size check and insertion must be atomic across producer threads.
         synchronized (emittedMessages) {
             if (emittedMessages.size() < MAX_EMITTED_MESSAGES) {
                 emittedMessages.add(message);

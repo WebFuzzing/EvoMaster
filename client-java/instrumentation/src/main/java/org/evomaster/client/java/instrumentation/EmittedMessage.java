@@ -34,7 +34,8 @@ public class EmittedMessage implements Serializable {
     private final String payload;
 
     /**
-     * Whether {@link #payload} was cut at {@link #MAX_TEXT_LENGTH} characters.
+     * Whether the original text exceeded {@link #MAX_TEXT_LENGTH} UTF-16 code units.
+     * The retained prefix can be one unit shorter to avoid splitting a surrogate pair.
      */
     private final boolean payloadTruncated;
 
