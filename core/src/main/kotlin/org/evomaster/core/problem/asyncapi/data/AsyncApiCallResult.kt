@@ -1,8 +1,12 @@
 package org.evomaster.core.problem.asyncapi.data
 
+import com.fasterxml.jackson.core.type.TypeReference
+import org.evomaster.client.java.controller.api.dto.EmittedMessageDto
 import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiReplyDto
+import org.evomaster.client.java.instrumentation.shared.MessagePayloadUtils
 import org.evomaster.core.problem.enterprise.EnterpriseActionResult
 import org.evomaster.core.search.action.Action
+import org.evomaster.core.utils.JsonSupport
 
 /**
  * What happened when one message was published: the outcome, and the reply when there was one.
@@ -18,6 +22,7 @@ class AsyncApiCallResult : EnterpriseActionResult {
         const val SETTLE_WAITED_MS = "SETTLE_WAITED_MS"
         const val SETTLE_ENDED_BY = "SETTLE_ENDED_BY"
         const val TEST_SCRIPT = "TEST_SCRIPT"
+        const val EMITTED_MESSAGES = "EMITTED_MESSAGES"
 
         /*
             What was published, kept so that a generated test can publish the same thing without
@@ -39,6 +44,19 @@ class AsyncApiCallResult : EnterpriseActionResult {
          * A result holds strings, and a line of source never contains this.
          */
         private const val SCRIPT_SEPARATOR = "\n"
+
+        /**
+         * How many characters of the payload of an emitted message a result keeps. Results are
+         * kept for every action in the archive, and the instrumentation's own cut, at a few
+         * thousand characters, is more than a generated test needs. A payload cut here is
+         * flagged as truncated, and is not asserted on.
+         */
+        const val EMITTED_PAYLOAD_MAX_LENGTH = 1024
+
+        /**
+         * Type used to read the list of messages stored as JSON in this result.
+         */
+        private val emittedMessagesType = object : TypeReference<List<EmittedMessageDto>>() {}
     }
 
     constructor(sourceLocalId: String, stopping: Boolean = false) : super(sourceLocalId, stopping)
@@ -107,6 +125,38 @@ class AsyncApiCallResult : EnterpriseActionResult {
 
     fun getSettleEndedBy(): AsyncApiReplyDto.SettleEndReason? =
         getResultValue(SETTLE_ENDED_BY)?.let { AsyncApiReplyDto.SettleEndReason.valueOf(it) }
+
+    /**
+     * The messages the service emitted while this one was being handled, in the order it emitted
+     * them, as the instrumentation of its broker client recorded them. Only in white-box mode.
+     *
+     * Only what the search and the generated tests read is kept of each: the address, the
+     * payload cut at [EMITTED_PAYLOAD_MAX_LENGTH] characters, whether it was cut, and the class
+     * of the payload.
+     */
+    fun setEmittedMessages(messages: List<EmittedMessageDto>) {
+        addResultValue(EMITTED_MESSAGES, JsonSupport.JACKSON.writeValueAsString(messages.map { slim(it) }))
+    }
+
+    /**
+     * A copy of [message] with only what a result keeps of it.
+     */
+    private fun slim(message: EmittedMessageDto): EmittedMessageDto {
+
+        return EmittedMessageDto().apply {
+            address = message.address
+            payloadType = message.payloadType
+            payload = MessagePayloadUtils.truncate(message.payload, EMITTED_PAYLOAD_MAX_LENGTH)
+            payloadTruncated = if (payload != message.payload) true else message.payloadTruncated
+        }
+    }
+
+    /**
+     * @return the messages the service emitted while this one was being handled, or empty when
+     * none was recorded
+     */
+    fun getEmittedMessages(): List<EmittedMessageDto> =
+        getResultValue(EMITTED_MESSAGES)?.let { JsonSupport.JACKSON.readValue(it, emittedMessagesType) } ?: listOf()
 
     /**
      * The lines the driver rendered for a generated test, or empty when it rendered none.

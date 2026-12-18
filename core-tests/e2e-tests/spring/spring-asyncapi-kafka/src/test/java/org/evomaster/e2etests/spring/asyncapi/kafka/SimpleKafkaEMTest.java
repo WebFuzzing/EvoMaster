@@ -1,6 +1,7 @@
 package org.evomaster.e2etests.spring.asyncapi.kafka;
 
 import com.foo.asyncapi.kafka.simple.SimpleKafkaController;
+import org.evomaster.client.java.controller.api.dto.EmittedMessageDto;
 import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiReplyDto;
 import org.evomaster.core.EMConfig;
 import org.evomaster.core.problem.asyncapi.data.AsyncApiCallResult;
@@ -12,7 +13,11 @@ import org.evomaster.e2etests.utils.AsyncApiTestBase;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -22,6 +27,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class SimpleKafkaEMTest extends AsyncApiTestBase {
 
     private static final SimpleKafkaController controller = new SimpleKafkaController();
+
+    /**
+     * The suffix of the topics the service answers on; the requests go to topics of their own.
+     */
+    private static final String REPLY_TOPIC_SUFFIX = ".reply";
 
     @BeforeAll
     public static void initClass() throws Exception {
@@ -157,7 +167,10 @@ public class SimpleKafkaEMTest extends AsyncApiTestBase {
     }
 
     /**
-     * Each action ends once the service's consumer thread goes back to poll.
+     * The same, but each action ends once the service's consumer thread goes back to poll. The
+     * service polls with KafkaConsumer and answers with KafkaProducer, which the Kafka
+     * instrumentation tracks, so every wait ends that way, and its replies are recorded on the
+     * action answered.
      */
     @Test
     public void testRunEMWithHandlerReturn() throws Throwable {
@@ -194,6 +207,15 @@ public class SimpleKafkaEMTest extends AsyncApiTestBase {
                             "a wait went to the deadline, so the service was never seen done with a message");
                     assertEquals(0, countSettleEnd(solution, AsyncApiReplyDto.SettleEndReason.INTERRUPTED),
                             "a wait was interrupted");
+
+                    //only its replies: the driver's publishes, made in this JVM, are not the service's
+                    List<EmittedMessageDto> emitted = emittedMessagesOf(solution);
+                    assertFalse(emitted.isEmpty(), "nothing the service emitted was recorded");
+                    List<String> notReplies = emitted.stream()
+                            .map(m -> m.address)
+                            .filter(a -> a == null || !a.endsWith(REPLY_TOPIC_SUFFIX))
+                            .collect(Collectors.toList());
+                    assertTrue(notReplies.isEmpty(), "recorded as emitted by the service: " + notReplies);
                 },
                 3);
     }

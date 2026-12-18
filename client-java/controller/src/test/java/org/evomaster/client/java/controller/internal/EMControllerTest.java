@@ -9,6 +9,10 @@ import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiAct
 import org.evomaster.client.java.controller.api.dto.problem.asyncapi.AsyncApiReplyDto;
 import org.evomaster.client.java.controller.problem.AsyncApiProblem;
 import org.evomaster.client.java.controller.problem.ProblemInfo;
+import org.evomaster.client.java.controller.api.dto.AdditionalInfoDto;
+import org.evomaster.client.java.controller.api.dto.EmittedMessageDto;
+import org.evomaster.client.java.controller.api.dto.TestResultsDto;
+import org.evomaster.client.java.instrumentation.EmittedMessage;
 import org.evomaster.client.java.instrumentation.staticstate.AsyncMessageTracker;
 import org.evomaster.client.java.instrumentation.staticstate.ExecutionTracer;
 import org.evomaster.client.java.instrumentation.staticstate.ObjectiveRecorder;
@@ -52,6 +56,8 @@ public class EMControllerTest {
      * Where the actions published here go, and the SUT consumes from.
      */
     private static final String ADDRESS = "EMControllerTest_requests";
+
+    private static final String PAYLOAD = "{\"result\":42}";
 
     private static final long CONSUMER_TIMEOUT_SECONDS = 10;
 
@@ -362,6 +368,26 @@ public class EMControllerTest {
         AsyncApiReplyDto reply = replyIn(response);
         assertEquals(AsyncApiReplyDto.SettleEndReason.DEADLINE, reply.settleEndedBy);
         assertEquals(SETTLE_MS, reply.settleWaitedMs);
+    }
+
+    @Test
+    public void testWhatTheSutEmittedAndConsumedReachesTheTestResults() {
+
+        ExecutionTracer.addEmittedMessage(new EmittedMessage(ADDRESS, PAYLOAD, String.class.getName()));
+
+        Response response = controller.getTestResultsWithIdsInBody(
+                Collections.emptyList(), false, false, false, false, mock(HttpServletRequest.class));
+
+        assertEquals(OK, response.getStatus());
+        TestResultsDto results = (TestResultsDto) ((WrappedResponseDto<?>) response.getEntity()).data;
+        AdditionalInfoDto info = results.additionalInfoList.get(0);
+
+        assertEquals(1, info.emittedMessages.size());
+        EmittedMessageDto message = info.emittedMessages.get(0);
+        assertEquals(ADDRESS, message.address);
+        assertEquals(PAYLOAD, message.payload);
+        assertEquals(false, message.payloadTruncated);
+        assertEquals(String.class.getName(), message.payloadType);
     }
 
     /**

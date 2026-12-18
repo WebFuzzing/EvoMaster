@@ -61,7 +61,7 @@ public class ExecutionTracer {
      * and the replacement categories are set, eg in a JVM where an earlier test already started a
      * SUT, as can happen with EvoMaster's own E2E tests. The broker client calls the driver makes
      * to publish, and to wait for the reply, would otherwise be recorded as messages the SUT
-     * consumed. A package filter cannot tell the two apart, as they can share a
+     * emitted and consumed. A package filter cannot tell the two apart, as they can share a
      * package prefix. Not reset in {@link #reset()}: whoever sets it on a thread clears it.
      *
      * Only the thread running executeAsyncApiAction is covered, and only while it runs. Broker
@@ -559,6 +559,13 @@ public class ExecutionTracer {
     public static void addRedisCommand(RedisCommand info){
         if (!executingInitRedis)
             getCurrentAdditionalInfo().addRedisCommand(info);
+    }
+
+    /**
+     * Record a message the SUT handed to a broker client to publish, for the current action.
+     */
+    public static void addEmittedMessage(EmittedMessage message) {
+        getCurrentAdditionalInfo().addEmittedMessage(message);
     }
 
     public static void addDynamoDbInfo(DynamoDbCommand info) {
