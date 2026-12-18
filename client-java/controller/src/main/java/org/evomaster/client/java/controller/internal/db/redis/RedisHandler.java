@@ -338,11 +338,11 @@ public class RedisHandler {
                 }
 
                 default:
-                    return new RedisDistanceWithMetrics(H_MAX_VALUE, 0);
+                    return new RedisDistanceWithMetrics(H_MAX_VALUE, 0, true);
             }
         } catch (Exception e) {
             SimpleLogger.warn("Could not compute distance for " + type + ": " + e.getMessage());
-            return new RedisDistanceWithMetrics(H_MAX_VALUE, 0);
+            return new RedisDistanceWithMetrics(H_MAX_VALUE, 0, true);
         }
     }
 

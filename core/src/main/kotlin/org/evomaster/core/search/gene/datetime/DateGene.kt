@@ -54,7 +54,7 @@ class DateGene(
 
 
     override fun checkForLocallyValidIgnoringChildren() : Boolean{
-        return true
+        return !onlyValidDates || isValidDate()
     }
 
     override fun copyContent(): Gene = DateGene(
@@ -74,11 +74,6 @@ class DateGene(
         } while (onlyValidDates && !isValidDate())
     }
 
-
-
-    override fun mutationCheck(): Boolean {
-        return !onlyValidDates || isValidDate()
-    }
 
     override fun adaptiveSelectSubsetToMutate(
         randomness: Randomness,
