@@ -1,7 +1,6 @@
 package org.evomaster.client.java.instrumentation;
 
 import java.io.Serializable;
-import java.util.ArrayList;
 import java.util.List;
 
 public class OpenSearchCommand implements Serializable {
@@ -30,7 +29,7 @@ public class OpenSearchCommand implements Serializable {
     private final long executionTime;
 
     public OpenSearchCommand(List<String> index, String method, String queryJson, long executionTime) {
-        this.index = index == null ? null : new ArrayList<>(index);
+        this.index = index;
         this.method = method;
         this.queryJson = queryJson;
         this.executionTime = executionTime;
