@@ -20,7 +20,7 @@ class OpenSearchQueryParserTest {
             .field("name")
             .value(FieldValue.of("Alice"))));
 
-        QueryOperation operation = parser.parse(query);
+        QueryOperation operation = parser.parse(query.toJsonString());
 
         TermOperation<?> term = assertInstanceOf(TermOperation.class, operation);
         assertEquals("name", term.getFieldName());
@@ -33,7 +33,7 @@ class OpenSearchQueryParserTest {
             .field("age")
             .value(FieldValue.of(42L))));
 
-        QueryOperation operation = parser.parse(query);
+        QueryOperation operation = parser.parse(query.toJsonString());
 
         TermOperation<?> term = assertInstanceOf(TermOperation.class, operation);
         assertEquals("age", term.getFieldName());
@@ -56,11 +56,16 @@ class OpenSearchQueryParserTest {
     }
 
     @Test
+    void returnsNullForInvalidSerializedQuery() {
+        assertNull(parser.parse("{invalid json"));
+    }
+
+    @Test
     void returnsNullForUnsupportedQueryKind() {
         Query query = Query.of(q -> q.match(m -> m
             .field("name")
             .query(FieldValue.of("Alice"))));
 
-        assertNull(parser.parse(query));
+        assertNull(parser.parse(query.toJsonString()));
     }
 }
