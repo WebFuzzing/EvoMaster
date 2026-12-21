@@ -176,9 +176,9 @@ class IntegerGene(
             is IntegerGene -> value = gene.value
             is FloatGene -> value = gene.value.toInt()
             is DoubleGene -> value = gene.value.toInt()
-            is LongGene -> value = gene.value.toInt()
-            is BigDecimalGene -> value = try { gene.value.toInt() } catch (e: Exception) { return false }
-            is BigIntegerGene -> value = try { gene.value.toInt() } catch (e: Exception) { return false }
+            is LongGene -> value = try { Math.toIntExact(gene.value) } catch (_: ArithmeticException) { return false }
+            is BigDecimalGene -> value = try { gene.value.toBigInteger().intValueExact() } catch (e: Exception) { return false }
+            is BigIntegerGene -> value = try { gene.value.intValueExact() } catch (e: Exception) { return false }
             is StringGene -> {
                 value = gene.value.toIntOrNull() ?: return false
             }
