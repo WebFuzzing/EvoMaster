@@ -255,6 +255,40 @@ public class EMControllerTest {
         assertEquals(SETTLE_MS, reply.settleWaitedMs);
     }
 
+    @Test
+    public void testTheDriverRunsMarkedAsTheDriver() {
+
+        Response response = publish(null);
+
+        assertEquals(OK, response.getStatus());
+        assertEquals(true, driver.markedAsDriver, "the driver published unmarked");
+        assertFalse(ExecutionTracer.isExecutingDriverAction(), "the mark outlived the driver");
+    }
+
+    @Test
+    public void testNestedPublishPreservesTheOuterDriverMark() {
+        ExecutionTracer.setExecutingDriverAction(true);
+        try {
+            driver.fails = true;
+            assertEquals(SERVER_ERROR, publish(null).getStatus());
+            assertTrue(ExecutionTracer.isExecutingDriverAction());
+        } finally {
+            ExecutionTracer.setExecutingDriverAction(false);
+        }
+    }
+
+    @Test
+    public void testTheDriverMarkIsClearedWhenTheDriverFails() {
+
+        driver.fails = true;
+
+        Response response = publish(null);
+
+        assertEquals(SERVER_ERROR, response.getStatus());
+        assertEquals(true, driver.markedAsDriver, "the driver published unmarked");
+        assertFalse(ExecutionTracer.isExecutingDriverAction(), "the mark outlived the failed driver");
+    }
+
     /**
      * A driver that publishes nothing, and says it did unless told to fail.
      */
@@ -262,9 +296,15 @@ public class EMControllerTest {
 
         private boolean fails = false;
 
+        /**
+         * Whether the thread publishing was marked as running the driver, when it published.
+         */
+        private Boolean markedAsDriver = null;
+
         @Override
         public void executeAsyncApiAction(AsyncApiActionDto dto, AsyncApiReplyDto reply) {
             events.add("publish");
+            markedAsDriver = ExecutionTracer.isExecutingDriverAction();
             if (fails) {
                 throw new IllegalStateException("no broker");
             }
