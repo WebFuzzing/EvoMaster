@@ -99,8 +99,8 @@ class LongGene(
             is FloatGene -> value = gene.value.toLong()
             is IntegerGene -> value = gene.value.toLong()
             is DoubleGene -> value = gene.value.toLong()
-            is BigDecimalGene -> value = try { gene.value.toLong() } catch (e: Exception) { return false }
-            is BigIntegerGene -> value = try { gene.value.toLong() } catch (e: Exception) { return false }
+            is BigDecimalGene -> value = try { gene.value.toBigInteger().longValueExact() } catch (e: Exception) { return false }
+            is BigIntegerGene -> value = try { gene.value.longValueExact() } catch (e: Exception) { return false }
             is StringGene -> {
                 value = gene.value.toLongOrNull() ?: return false
             }

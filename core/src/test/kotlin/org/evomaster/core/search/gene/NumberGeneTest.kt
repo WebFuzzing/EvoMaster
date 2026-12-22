@@ -436,4 +436,23 @@ class NumberGeneTest {
         assertTrue(integerGene.unsafeCopyValueFrom(LongGene("y", Integer.MAX_VALUE.toLong())))
         assertEquals(Integer.MAX_VALUE, integerGene.value)
     }
+
+    @Test
+    fun testLongGeneUnsafeCopyValueFrom(){
+        val originalLongGeneValue = 5L
+        val longGene = LongGene("x", originalLongGeneValue)
+        val numberLargerThanLong = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.TEN)
+
+        // these do not fit and should fail to copy
+        assertFalse(longGene.unsafeCopyValueFrom(BigIntegerGene("y", numberLargerThanLong)))
+        assertFalse(longGene.unsafeCopyValueFrom(BigDecimalGene("y", BigDecimal(numberLargerThanLong))))
+        assertEquals(originalLongGeneValue, longGene.value)
+        // these should work
+        assertTrue(longGene.unsafeCopyValueFrom(BigIntegerGene("y", BigInteger.valueOf(Long.MIN_VALUE))))
+        assertEquals(Long.MIN_VALUE, longGene.value)
+        assertTrue(longGene.unsafeCopyValueFrom(BigIntegerGene("y", BigInteger.valueOf(Long.MAX_VALUE))))
+        assertEquals(Long.MAX_VALUE, longGene.value)
+        assertTrue(longGene.unsafeCopyValueFrom(BigDecimalGene("y", BigDecimal("1.27"))))
+        assertEquals(1L, longGene.value)
+    }
 }
