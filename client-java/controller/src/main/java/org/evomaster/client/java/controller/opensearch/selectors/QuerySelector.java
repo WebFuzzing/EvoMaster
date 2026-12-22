@@ -1,5 +1,6 @@
 package org.evomaster.client.java.controller.opensearch.selectors;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.evomaster.client.java.controller.opensearch.operations.QueryOperation;
 
 /**
@@ -11,17 +12,17 @@ abstract public class QuerySelector {
     /**
      * Returns the operation mapped to the selector if the query satisfy all syntax checks or null if not.
      */
-    public abstract QueryOperation getOperation(Object query);
+    public abstract QueryOperation getOperation(JsonNode query);
 
-    protected Boolean hasTheExpectedOperator(Object query) {
+    protected Boolean hasTheExpectedOperator(JsonNode query) {
         String actualOperator = extractOperator(query);
-        return actualOperator.equals(operator());
+        return operator().equals(actualOperator);
     }
 
     /**
      * Extracts the operator (for example $eq) from the query.
      */
-    protected abstract String extractOperator(Object query);
+    protected abstract String extractOperator(JsonNode query);
 
     /**
      * The operator a query must have to be considered as an instance of the corresponding operation.
