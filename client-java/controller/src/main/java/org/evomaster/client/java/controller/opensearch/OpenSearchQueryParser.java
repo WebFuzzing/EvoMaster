@@ -16,16 +16,20 @@ public class OpenSearchQueryParser {
 
     List<QuerySelector> selectors = Arrays.asList(new TermSelector());
 
-    public QueryOperation parse(Object query) {
-        if (query instanceof String) {
-            try {
-                JsonNode json = OBJECT_MAPPER.readTree((String) query);
-                return parse(json);
-            } catch (IOException e) {
-                return null;
-            }
+    public QueryOperation parse(String query) {
+        if (query == null) {
+            return null;
         }
 
+        try {
+            JsonNode json = OBJECT_MAPPER.readTree(query);
+            return parse(json);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private QueryOperation parse(JsonNode query) {
         return selectors.stream()
             .map(selector -> selector.getOperation(query))
             .filter(Objects::nonNull)
