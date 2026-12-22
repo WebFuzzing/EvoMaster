@@ -160,7 +160,7 @@ class CharacterClassEscapeRxGene(
         ).map{ CharacterRange(it) }
 
         private val digitMultiCharRange = MultiCharacterRange(false, digitSet)
-        private val wordMultiCharRange = MultiCharacterRange(false, wordSet)
+        val wordMultiCharRange = MultiCharacterRange(false, wordSet)
         private val javaSpaceMultiCharRange = MultiCharacterRange(false, javaSpaceSet)
         private val ecma262SpaceMultiCharRange = MultiCharacterRange(false, ecma262SpaceSet)
         private val horizontalSpaceMultiCharRange = MultiCharacterRange(false, horizontalSpaceSet)
