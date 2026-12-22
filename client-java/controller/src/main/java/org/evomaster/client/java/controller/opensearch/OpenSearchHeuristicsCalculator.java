@@ -20,12 +20,12 @@ public class OpenSearchHeuristicsCalculator {
         this.taintHandler = taintHandler;
     }
 
-    public double computeExpression(Object query, Object doc) {
+    public double computeExpression(String query, Object doc) {
         QueryOperation operation = getOperation(query);
         return calculateDistance(operation, doc);
     }
 
-    private QueryOperation getOperation(Object query) {
+    private QueryOperation getOperation(String query) {
         return new OpenSearchQueryParser().parse(query);
     }
 

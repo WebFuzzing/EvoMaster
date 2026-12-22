@@ -1,5 +1,6 @@
 package org.evomaster.client.java.controller.opensearch.selectors;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.evomaster.client.java.controller.opensearch.operations.TermOperation;
 import org.evomaster.client.java.controller.opensearch.operations.QueryOperation;
 
@@ -15,7 +16,7 @@ public class TermSelector extends SingleConditionQuerySelector {
     private static final String STRUCTURE = "term";
 
     @Override
-    protected QueryOperation parse(Object query) {
+    protected QueryOperation parse(JsonNode query) {
         String fieldName = extractFieldName(query, structure());
         Object value = extractFieldValue(query, structure());
         return new TermOperation<>(fieldName, value);
