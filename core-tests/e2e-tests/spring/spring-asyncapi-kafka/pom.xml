@@ -17,6 +17,8 @@
 
     <properties>
         <skipTests>${skipAsyncApi}</skipTests>
+        <!-- Keep the controller exception visible when the remote startSUT call returns false in CI. -->
+        <redirectTestOutputToFile>false</redirectTestOutputToFile>
     </properties>
 
     <dependencies>
