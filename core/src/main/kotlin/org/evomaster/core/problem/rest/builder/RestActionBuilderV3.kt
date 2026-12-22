@@ -863,7 +863,10 @@ object RestActionBuilderV3 {
                 // Pre-feature behaviour: the body gene was unconditionally named "body"
                 name = "body"
             }
-            gene = if (multipart != null && multipartParts.isNotEmpty()) {
+            //files are built as such also if multipart is not declared
+            val useMultipartGene = multipartParts.values.any { it.isFile }
+                    || (multipartParts.isNotEmpty() && bodies.keys.any { HttpWsUtil.isContentTypeMultipartForm(it) })
+            gene = if (multipart != null && useMultipartGene) {
                 //each part built directly, file parts with the minimal files of their type
                 createMultipartGene(name, multipart.second, multipartParts, schemaHolder, currentSchema, options, messages)
             } else {
@@ -890,7 +893,8 @@ object RestActionBuilderV3 {
     }
 
     /**
-     * The multipart/form-data media type of the body, with its schema ($ref resolved), if any
+     * The multipart/form-data media type of the body, with its schema ($ref resolved).
+     * If not declared, the first one with properties is used, as multipart might still be what the API expects.
      */
     private fun resolveMultipartSchema(
         bodies: Map<String, MediaType>,
@@ -898,11 +902,13 @@ object RestActionBuilderV3 {
         currentSchema: SchemaOpenAPI,
         messages: MutableList<String>
     ): Pair<MediaType, Schema<*>>? {
-        val multipart = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value ?: return null
+        val declared = bodies.entries.find { HttpWsUtil.isContentTypeMultipartForm(it.key) }?.value
+        val multipart = declared ?: bodies.values.first()
         val rawSchema = multipart.schema ?: return null
         val ref = rawSchema.`$ref`
         val schema = if (ref == null) rawSchema
             else SchemaUtils.getReferenceSchema(schemaHolder, currentSchema, ref, messages) ?: return null
+        if (declared == null && schema.properties.isNullOrEmpty()) return null
         return Pair(multipart, schema)
     }
 

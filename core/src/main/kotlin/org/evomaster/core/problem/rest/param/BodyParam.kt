@@ -4,7 +4,10 @@ import org.evomaster.core.problem.rest.data.MinimalFiles
 import org.evomaster.core.problem.util.HttpWsUtil
 import org.evomaster.core.output.OutputFormat
 import org.evomaster.core.problem.api.param.Param
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_ANY
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_FORM
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_JSON
+import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_MULTIPART
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_OCTET_STREAM
 import org.evomaster.core.problem.util.HttpWsUtil.CONTENT_TYPE_TEXT_PLAIN
 import org.evomaster.core.problem.util.HttpWsUtil.extensionForContentType
@@ -50,7 +53,11 @@ class BodyParam(gene: Gene,
                  * Info of each part of a multipart/form-data body, by property name.
                  * Empty if multipart support is disabled.
                  */
-                val parts: Map<String, PartMeta> = mapOf()
+                val parts: Map<String, PartMeta> = mapOf(),
+                /**
+                 * In a copy, [typeGene] already has the options to use
+                 */
+                isCopy: Boolean = false
 ) : Param("body", gene) {
 
     companion object {
@@ -73,6 +80,12 @@ class BodyParam(gene: Gene,
     val notSupportedContentTypes : List<String>
 
     /**
+     * If set, used instead of [contentTypeGene], when all its options got a 415.
+     * Not a gene, so that nothing changes in the search as long as a declared type works.
+     */
+    var fallbackContentType: String? = null
+
+    /**
      * This is to handle a very common bug in few Java REST frameworks.
      * They might declare to take as input a JSON string when OpenAPI schema is automatically
      * generated, but then they actually handle the body payload as a TEXT
@@ -81,16 +94,18 @@ class BodyParam(gene: Gene,
 
     init {
 
-        notSupportedContentTypes = typeGene.values.filter { !isSupportedType(it)}
+        //with parts, */* is handled as JSON or multipart
+        notSupportedContentTypes = typeGene.values
+            .filter { !isSupportedType(it) && !(it == CONTENT_TYPE_ANY && hasObjectParts()) }
 
         val options = typeGene.values
             //.filter { isSupportedType(it) } //not supported will be treated as TEXT, to avoid useless 415 requests
-            .filter {it != "*/*"} //this makes no sense as content-type, but it looks like might happen when wrong V2
+            .filter {it != CONTENT_TYPE_ANY} //this makes no sense as content-type, but it looks like might happen when wrong V2
                                   //is converted to V3
             .toMutableList()
 
 
-        if(typeGene.values.any { isContentTypeMultipartForm(it) }){
+        if(!isCopy && typeGene.values.any { isContentTypeMultipartForm(it) }){
                 /*
                     This is tricky... we have seen cases in V2 in which formData without an explicit
                     application/x-www-form-urlencoded  turns by V3 parser into a multipart/form-data.
@@ -98,14 +113,23 @@ class BodyParam(gene: Gene,
                     from V2 to V3.
                     So, urlencoded is added as an extra option, and the search decides which one works.
                  */
-                options.add("application/x-www-form-urlencoded")
+                options.add(CONTENT_TYPE_FORM)
         }
 
         if(options.isEmpty()){
             /*
                  If no info, we just try with JSON
              */
-            options.add("application/json")
+            options.add(CONTENT_TYPE_JSON)
+        }
+
+        if(hasObjectParts() && options.none { isContentTypeMultipartForm(it) }
+            && (typeGene.values.contains(CONTENT_TYPE_ANY) || parts.values.any { it.isFile })){
+            /*
+                Multipart might be expected even if not declared, especially for files.
+                Cannot rely on a 415 to find it out, eg Spring answers 500 to a JSON if `consumes` is not specified.
+             */
+            options.add(CONTENT_TYPE_MULTIPART)
         }
 
         contentTypeGene = EnumGene(typeGene.name, options, typeGene.index)
@@ -123,12 +147,26 @@ class BodyParam(gene: Gene,
         addChild(contentRemoveQuotesGene)
     }
 
+    private fun hasObjectParts() = parts.isNotEmpty() && isObject()
+
+    private fun isObject() = primaryGene().getWrappedGene(ObjectGene::class.java) != null
+
+    /**
+     * Types to try when all the options in [contentTypeGene] got a 415. Form and multipart need an object.
+     */
+    fun possibleFallbackContentTypes(): List<String> = listOfNotNull(
+        CONTENT_TYPE_JSON,
+        CONTENT_TYPE_FORM.takeIf { isObject() },
+        CONTENT_TYPE_MULTIPART.takeIf { hasObjectParts() }
+    )
+
     fun isJsonString() : Boolean{
         return isJson() && primaryGene().getWrappedGene(StringGene::class.java) != null
     }
 
     override fun copyContent(): Param {
-        return BodyParam(primaryGene().copy(), contentTypeGene.copy() as EnumGene<String>, contentRemoveQuotesGene.copy() as CustomMutationRateGene<BooleanGene>, parts)
+        return BodyParam(primaryGene().copy(), contentTypeGene.copy() as EnumGene<String>, contentRemoveQuotesGene.copy() as CustomMutationRateGene<BooleanGene>, parts, isCopy = true)
+            .also { it.fallbackContentType = fallbackContentType }
     }
 
     override fun seeGenes() = listOf(primaryGene(), contentTypeGene, contentRemoveQuotesGene)
@@ -136,7 +174,7 @@ class BodyParam(gene: Gene,
     /**
      * Selected media type, without parameters. For the header value, see [contentTypeHeader]
      */
-    fun contentType() = contentTypeGene.getValueAsRawString().trim()
+    fun contentType() = (fallbackContentType ?: contentTypeGene.getValueAsRawString()).trim()
 
     /**
      * Value of the Content-Type header, ie, including the boundary for multipart

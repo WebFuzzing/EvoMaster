@@ -14,11 +14,14 @@ object HttpWsUtil {
 
     fun isContentTypeTextPlain(contentType: String) = contentType.contains("text/plain", ignoreCase = true)
 
-    fun isContentTypeForm(contentType: String) = contentType.contains("application/x-www-form-urlencoded", ignoreCase = true)
+    fun isContentTypeForm(contentType: String) = contentType.contains(CONTENT_TYPE_FORM, ignoreCase = true)
 
-    fun isContentTypeMultipartForm(contentType: String) = contentType.contains("multipart/form-data", ignoreCase = true)
+    fun isContentTypeMultipartForm(contentType: String) = contentType.contains(CONTENT_TYPE_MULTIPART, ignoreCase = true)
 
+    const val CONTENT_TYPE_ANY = "*/*"
     const val CONTENT_TYPE_JSON = "application/json"
+    const val CONTENT_TYPE_FORM = "application/x-www-form-urlencoded"
+    const val CONTENT_TYPE_MULTIPART = "multipart/form-data"
     const val CONTENT_TYPE_OCTET_STREAM = "application/octet-stream"
     const val CONTENT_TYPE_PDF = "application/pdf"
     const val CONTENT_TYPE_TEXT_PLAIN = "text/plain"
@@ -104,8 +107,8 @@ object HttpWsUtil {
 
     fun getTextPlainContentType() = "text/plain"
 
-    fun getFormContentType() = "application/x-www-form-urlencoded"
+    fun getFormContentType() = CONTENT_TYPE_FORM
 
-    fun getMultipartFormContentType() = "multipart/form-data"
+    fun getMultipartFormContentType() = CONTENT_TYPE_MULTIPART
 
 }
