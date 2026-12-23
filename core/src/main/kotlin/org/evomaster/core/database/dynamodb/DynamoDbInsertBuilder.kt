@@ -180,7 +180,7 @@ object DynamoDbInsertBuilder {
                         name = currentName,
                         elements = elements,
                         isFixed = false,
-                        template = buildScalarChoice(currentName, "${currentName}_template"),
+                        templates = buildScalarTemplates(currentName),
                         minSize = elements.size,
                         maxSize = elements.size + ArrayGene.MAX_SIZE
                     )
@@ -244,10 +244,17 @@ object DynamoDbInsertBuilder {
         return build(name, dto)
     }
 
-    /** Builds the scalar alternatives used for list growth and null mutations. */
-    private fun buildScalarChoice(name: String, choiceName: String = name): ChoiceGene<Gene> = ChoiceGene(
-        choiceName,
-        listOf(StringGene("${name}_s"), BigDecimalGene("${name}_n"), BooleanGene("${name}_b"))
+    /** Builds the flat scalar templates used for list growth and null mutations. */
+    private fun buildScalarTemplates(name: String): List<Gene> = listOf(
+        StringGene("${name}_s"),
+        BigDecimalGene("${name}_n"),
+        BooleanGene("${name}_b")
+    )
+
+    /** Builds the scalar alternatives used for null mutations. */
+    private fun buildScalarChoice(name: String): ChoiceGene<Gene> = ChoiceGene(
+        name,
+        buildScalarTemplates(name)
     )
 
     /**
