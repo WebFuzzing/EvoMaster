@@ -48,8 +48,8 @@ class RestIndividualTest {
         copiedCountry.value = "Uruguay"
         copiedCountry.syncBindingGenesBasedOnThis()
 
-        assertEquals("Uruguay", (copiedInsertion.attributes.single().gene as StringGene).value)
-        assertEquals("Argentina", (insertion.attributes.single().gene as StringGene).value)
+        assertEquals("Uruguay", (copiedInsertion.genes.single() as StringGene).value)
+        assertEquals("Argentina", (insertion.genes.single() as StringGene).value)
     }
 
 
@@ -113,7 +113,7 @@ class RestIndividualTest {
 
         val copy = individual.copy() as RestIndividual
         val copiedAction = copy.seeDynamoDbActions().single()
-        (copiedAction.attributes.first { it.attributeName == "country" }.gene as StringGene).value = "Uruguay"
+        (copiedAction.genes.first { it.name == "country" } as StringGene).value = "Uruguay"
 
         val originalKeys = individual.dynamoDbSeedKeys.deduplicationKeys(individual.seeDynamoDbActions())
         val copiedKeys = copy.dynamoDbSeedKeys.deduplicationKeys(copy.seeDynamoDbActions())

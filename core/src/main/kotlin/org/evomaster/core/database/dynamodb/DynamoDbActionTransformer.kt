@@ -19,7 +19,7 @@ object DynamoDbActionTransformer {
             commands.insertions = actions.map { action ->
                 DynamoDbInsertionDto().also { insertion ->
                     insertion.tableName = action.tableName
-                    insertion.attributes = action.attributes.map { it.toDto() }
+                    insertion.attributes = action.toAttributeDtos()
                 }
             }
         }
