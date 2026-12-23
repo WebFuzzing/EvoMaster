@@ -1,5 +1,6 @@
 package org.evomaster.client.java.controller.internal.db.dynamodb;
 
+import org.evomaster.client.java.controller.dynamodb.DynamoDbItem;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
@@ -39,8 +40,8 @@ public class DynamoDbTableItemsCacheTest {
 
         DynamoDbTableItemsCache cache = new DynamoDbTableItemsCache(client);
 
-        List<Map<String, Object>> first = cache.getItems(TABLE);
-        List<Map<String, Object>> second = cache.getItems(TABLE);
+        List<DynamoDbItem> first = cache.getItems(TABLE);
+        List<DynamoDbItem> second = cache.getItems(TABLE);
 
         assertEquals(1, first.size());
         assertEquals("Lionel Messi", first.get(0).get("playerName"));
@@ -61,8 +62,8 @@ public class DynamoDbTableItemsCacheTest {
 
         DynamoDbTableItemsCache cache = new DynamoDbTableItemsCache(client);
 
-        List<Map<String, Object>> direct = cache.getItems(TABLE);
-        List<Map<String, Object>> padded = cache.getItems("  " + TABLE + "  ");
+        List<DynamoDbItem> direct = cache.getItems(TABLE);
+        List<DynamoDbItem> padded = cache.getItems("  " + TABLE + "  ");
 
         assertEquals(direct, padded);
         verify(client, times(1)).scan(any(ScanRequest.class));
@@ -96,7 +97,7 @@ public class DynamoDbTableItemsCacheTest {
     }
 
     /**
-     * Verifies that cached item lists and maps cannot be mutated by callers.
+     * Verifies that cached item lists and item attribute maps cannot be mutated by callers.
      */
     @Test
     public void testReturnsUnmodifiableListAndMaps() {
@@ -107,13 +108,14 @@ public class DynamoDbTableItemsCacheTest {
         when(client.scan(any(ScanRequest.class))).thenReturn(response);
 
         DynamoDbTableItemsCache cache = new DynamoDbTableItemsCache(client);
-        List<Map<String, Object>> items = cache.getItems(TABLE);
+        List<DynamoDbItem> items = cache.getItems(TABLE);
 
-        Map<String, Object> newItem = new HashMap<>();
-        newItem.put("country", "France");
-        newItem.put("playerName", "Kylian Mbappe");
+        Map<String, Object> newItemAttributes = new HashMap<>();
+        newItemAttributes.put("country", "France");
+        newItemAttributes.put("playerName", "Kylian Mbappe");
+        DynamoDbItem newItem = new DynamoDbItem(newItemAttributes);
         assertThrows(UnsupportedOperationException.class, () -> items.add(newItem));
-        assertThrows(UnsupportedOperationException.class, () -> items.get(0).put("goals", 5));
+        assertThrows(UnsupportedOperationException.class, () -> items.get(0).getAttributes().put("goals", 5));
     }
 
     /**

@@ -139,7 +139,7 @@ public class ReflectionBasedDynamoDbClientTest {
         when(mockClient.scan(any(ScanRequest.class))).thenReturn(page1, page2);
 
         ReflectionBasedDynamoDbClient client = new ReflectionBasedDynamoDbClient(mockClient);
-        List<Map<String, Object>> items = client.getItems(TABLE);
+        List<DynamoDbItem> items = client.getItems(TABLE);
 
         assertEquals(2, items.size());
         assertEquals("Diego Maradona", items.get(0).get("playerName"));
@@ -161,7 +161,7 @@ public class ReflectionBasedDynamoDbClientTest {
                 .thenReturn(CompletableFuture.completedFuture(response));
 
         ReflectionBasedDynamoDbClient client = new ReflectionBasedDynamoDbClient(mockClient);
-        List<Map<String, Object>> items = client.getItems(TABLE);
+        List<DynamoDbItem> items = client.getItems(TABLE);
 
         assertEquals(1, items.size());
         assertEquals("Argentina", items.get(0).get("country"));
