@@ -67,6 +67,7 @@
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.8.0</version>
                     </plugin>
                 </plugins>
             </build>
@@ -330,9 +331,12 @@
         <spring-kafka.version>2.7.6</spring-kafka.version>
         <testcontainers.mockerserver.version>1.17.2</testcontainers.mockerserver.version>
         <mockserver.client.version>5.13.2</mockserver.client.version>
-<!--        <selenium.version>4.31.0</selenium.version>-->
-        <!--  TODO 4.11 latest version supporting JDK 8. now on 11. update once update EM-->
+<!--
+        <selenium.version>4.31.0</selenium.version>
+          TODO 4.11 latest version supporting JDK 8. now on 11. update once update EM
         <selenium.version>4.11.0</selenium.version>
+-->
+        <selenium.version>4.55.0</selenium.version>
         <jetbrains.annotations.version>20.1.0</jetbrains.annotations.version>
         <antlr.version>4.9.2</antlr.version>
         <nlp.version>4.3.1</nlp.version>
