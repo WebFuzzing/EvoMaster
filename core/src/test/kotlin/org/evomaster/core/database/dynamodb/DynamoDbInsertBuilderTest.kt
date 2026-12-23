@@ -16,11 +16,12 @@ import org.evomaster.core.search.gene.datetime.DateTimeGene
 import org.evomaster.core.search.gene.datetime.FormatForDatesAndTimes
 import org.evomaster.core.search.gene.datetime.TimeGene
 import org.evomaster.core.search.gene.numeric.BigDecimalGene
-import org.evomaster.core.search.gene.placeholder.ImmutableDataHolderGene
 import org.evomaster.core.search.gene.string.StringGene
+import org.evomaster.core.search.gene.wrapper.ChoiceGene
+import org.evomaster.core.search.gene.wrapper.NullableGene
 import org.evomaster.core.search.impact.impactinfocollection.MutatedGeneWithContext
-import org.evomaster.core.search.impact.impactinfocollection.GeneImpact
 import org.evomaster.core.search.impact.impactinfocollection.ImpactUtils
+import org.evomaster.core.search.impact.impactinfocollection.sql.NullableImpact
 import org.evomaster.core.search.impact.impactinfocollection.value.ObjectGeneImpact
 import org.evomaster.core.search.impact.impactinfocollection.value.StringGeneImpact
 import org.evomaster.core.search.impact.impactinfocollection.value.collection.ArrayGeneImpact
@@ -186,7 +187,7 @@ class DynamoDbInsertBuilderTest {
     }
 
     @Test
-    fun testNestedLeavesExtractedIntoImmutableGeneTree() {
+    fun testNestedLeavesExtractedIntoDocumentGeneTree() {
         val payload = mapOf(
             "profile" to mapOf(
                 "role" to "admin",
@@ -213,12 +214,12 @@ class DynamoDbInsertBuilderTest {
         assertEquals("admin", stringMap["role"]!!.value)
 
         val numberGenes = leaves.filterIsInstance<BigDecimalGene>()
-        assertEquals(3, numberGenes.size)
+        assertEquals(4, numberGenes.size)
         assertTrue(numberGenes.any { it.value == BigDecimal("99.5") })
 
         val boolGenes = leaves.filterIsInstance<BooleanGene>()
-        assertEquals(1, boolGenes.size)
-        assertTrue(boolGenes.first().value)
+        assertEquals(2, boolGenes.size)
+        assertTrue(boolGenes.single { it.name == "active" }.value)
 
         val tagsGene = rootGene.fixedFields.first { it.name == "tags" } as HeterogeneousListGene
         assertFalse(tagsGene.isFixed)
@@ -240,9 +241,14 @@ class DynamoDbInsertBuilderTest {
         assertTrue(emptyListGene.elements.isEmpty())
         assertTrue(emptyListGene.isMutable())
 
-        val nullGene = rootGene.fixedFields.first { it.name == "nothing" } as ImmutableDataHolderGene
-        assertEquals("null", nullGene.value)
-        assertFalse(nullGene.inQuotes)
+        val nullGene = rootGene.fixedFields.first { it.name == "nothing" } as NullableGene
+        assertFalse(nullGene.isActive)
+        assertTrue(nullGene.isMutable())
+        val choice = nullGene.gene as ChoiceGene<*>
+        assertEquals(
+            listOf(StringGene::class, BigDecimalGene::class, BooleanGene::class),
+            choice.getViewOfChildren().map { it::class }
+        )
 
         assertEquals(dto, action.attributes.single().toDto())
     }
@@ -276,7 +282,7 @@ class DynamoDbInsertBuilderTest {
         assertTrue(ImpactUtils.createGeneImpact(tagsGene.elements[2], "tags_2") is HeterogeneousListGeneImpact)
         assertTrue(ImpactUtils.createGeneImpact(tagsGene.elements[3], "tags_3") is ArrayGeneImpact)
         assertTrue(ImpactUtils.createGeneImpact(tagsGene.elements[4], "tags_4") is ArrayGeneImpact)
-        assertTrue(ImpactUtils.createGeneImpact(tagsGene.elements[5], "tags_5") is GeneImpact)
+        assertTrue(ImpactUtils.createGeneImpact(tagsGene.elements[5], "tags_5") is NullableImpact)
     }
 
     @Test
@@ -357,14 +363,14 @@ class DynamoDbInsertBuilderTest {
         val action = DynamoDbInsertBuilder.buildInsertActions(listOf(DynamoDbFailedQuery("Items", listOf(dto))), Randomness()).single()
         val objGene = action.attributes.single().gene as ObjectGene
 
-        assertEquals(53, objGene.flatView().filterIsInstance<StringGene>().size)
+        assertEquals(54, objGene.flatView().filterIsInstance<StringGene>().size)
         val z50 = objGene.fixedFields.first { it.name == "z50_str_null" } as StringGene
         val z51 = objGene.fixedFields.first { it.name == "z51_num" } as BigDecimalGene
         val z52 = objGene.fixedFields.first { it.name == "z52_bool" } as BooleanGene
         val z53 = objGene.fixedFields.first { it.name == "z53_ss" } as ProtectedUniqueArrayGene<*>
         val z54 = objGene.fixedFields.first { it.name == "z54_ns" } as ProtectedUniqueArrayGene<*>
         val z55 = objGene.fixedFields.first { it.name == "z55_empty_list" } as HeterogeneousListGene
-        val z56 = objGene.fixedFields.first { it.name == "z56_null" } as ImmutableDataHolderGene
+        val z56 = objGene.fixedFields.first { it.name == "z56_null" } as NullableGene
 
         assertTrue(z50.isMutable())
         assertEquals("null", z50.value)
@@ -383,9 +389,8 @@ class DynamoDbInsertBuilderTest {
         assertTrue(z55.isMutable())
         assertTrue(z55.elements.isEmpty())
 
-        assertFalse(z56.isMutable())
-        assertEquals("null", z56.value)
-        assertFalse(z56.inQuotes)
+        assertTrue(z56.isMutable())
+        assertFalse(z56.isActive)
 
         val roundTripped = action.attributes.single().toDto()
         assertEquals(dto, roundTripped)
