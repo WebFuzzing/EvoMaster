@@ -109,6 +109,7 @@ Migrations/
 /core-tests/client-java/test-old-libraries/target/
 /core-tests/e2e-tests/spring/spring-web/target/
 /core-tests/e2e-tests/spring/spring-rest-mongo/target/
+/core-tests/e2e-tests/spring/spring-rest-mongo-legacy/target/
 /core-tests/e2e-tests/spring/spring-rest-opensearch/target/
 /core-tests/e2e-tests/spring/spring-rest-redis/target/
 /core-tests/e2e-tests/spring/spring-rest-neo4j/target/
