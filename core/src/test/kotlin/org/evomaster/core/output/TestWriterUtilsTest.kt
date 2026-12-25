@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test
 
 class TestWriterUtilsTest{
 
-
     @Test
     fun testSafeName(){
 
