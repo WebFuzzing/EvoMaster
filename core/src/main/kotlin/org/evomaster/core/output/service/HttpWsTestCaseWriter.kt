@@ -841,159 +841,24 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
             throw IllegalArgumentException("Cannot use extra functions on string JSON when using DTOs")
         }
 
-        val send = sendBodyCommand()
-
-        // Escape the source literal without reformatting or padding the HTTP payload.
-        val bodyLines = listOf("\"${GeneUtils.applyEscapes(json, GeneUtils.EscapeMode.BODY, format)}\"")
-
-        if (bodyLines.size == 1) {
-            when {
-                format.isPython() -> {
-                    lines.add("body = ${bodyLines.first()}")
-                    functionsOnString?.forEach { lines.append(it) }
-                }
-                format.isPlaywright() -> {
-                    writePlaywrightPayload(lines, bodyLines, false, functionsOnString)
-                }
-                format.isJavaScript() -> writeStringifiedPayload(lines, send, bodyLines, functionsOnString)
-                else -> writeJavaOrKotlinJsonBody(lines, send, bodyLines, dtoVar, functionsOnString)
-            }
-        } else {
-            when {
-                format.isPython() -> {
-                    lines.add("body = ")
-                    if(!functionsOnString.isNullOrEmpty()){
-                        lines.append("(")
-                    }
-                    lines.append("${bodyLines.first()} + \\")
-                    lines.indented {
-                        (1 until bodyLines.lastIndex).forEach { i ->
-                            lines.add("${bodyLines[i]} + \\")
-                        }
-                        lines.add(bodyLines.last())
-                        if(!functionsOnString.isNullOrEmpty()){
-                            lines.append(")")
-                            functionsOnString.forEach { lines.append(it) }
-                        }
-                    }
-                }
-                format.isJavaScript() -> {
-                 if (format.isPlaywright()) {
-                     writePlaywrightPayload(lines, bodyLines, true, functionsOnString)
-                 } else {
-                     writeStringifiedPayload(lines, send, bodyLines, functionsOnString)
-                 }
-                }
-                else -> writeJavaOrKotlinJsonBody(lines, send, bodyLines, dtoVar, functionsOnString)
-            }
+        if (format.isJavaOrKotlin() && shouldUseDtoForPayload(dtoVar)) {
+            lines.add(".${sendBodyCommand()}($dtoVar)")
+            return
         }
-    }
 
-    private fun writeJavaOrKotlinJsonBody(
-        lines: Lines,
-        send: String,
-        bodyLines: List<String>,
-        dtoVar: String?,
-        functionsOnString: List<String>?
-    ) {
-        // TODO: When performing robustness testing, we'll need to check the individual type and send data
-        //  as stringified JSON instead of DTO, allowing for wrong payloads being tested
-        if (shouldUseDtoForPayload(dtoVar)) {
-            lines.add(".$send(${dtoVar})")
-        } else {
-            writeStringifiedPayload(lines, send, bodyLines, functionsOnString)
+        // Escape the original text once. Even multiline JSON fits in one source literal,
+        // preserving whitespace and numeric spelling for services that read the raw body.
+        val literal = "\"${GeneUtils.applyEscapes(json, GeneUtils.EscapeMode.BODY, format)}\""
+        val expression = literal + functionsOnString.orEmpty().joinToString("")
+        when {
+            format.isPython() -> lines.add("body = $expression")
+            format.isPlaywright() -> lines.add("data: JSON.parse($expression),")
+            else -> lines.add(".${sendBodyCommand()}($expression)")
         }
     }
 
     private fun shouldUseDtoForPayload(dtoVar: String?): Boolean {
         return config.dtoSupportedForPayload() && dtoVar?.isNotEmpty() == true
-    }
-
-    private fun writeStringifiedPayload(
-        lines: Lines,
-        send: String,
-        bodyLines: List<String>,
-        functionsOnString: List<String>?
-    ) {
-        if(bodyLines.isEmpty()) {
-            throw IllegalArgumentException("Empty JSON payload")
-        }
-
-        lines.add(".$send(")
-
-        if(!functionsOnString.isNullOrEmpty() && bodyLines.size > 1) {
-            //need to wrap string concatenation into a () to be able to call methods
-            //on the final result
-            lines.append("(")
-        }
-
-        lines.append(bodyLines.first())
-
-        if(!functionsOnString.isNullOrEmpty() && bodyLines.size == 1) {
-            //there is only 1 string, so no need for (), and can append directly
-            functionsOnString.forEach {lines.append(it)}
-        }
-
-        if (bodyLines.size > 1) {
-            lines.append(" + ")
-            lines.indented {
-                (1 until bodyLines.lastIndex).forEach { i ->
-                    lines.add("${bodyLines[i]} + ")
-                }
-                lines.add(bodyLines.last())
-            }
-        }
-
-        if(!functionsOnString.isNullOrEmpty() && bodyLines.size > 1) {
-            lines.append(")")
-            lines.indented {
-                functionsOnString.forEach { lines.add(it) }
-            }
-        }
-
-        lines.append(")")
-    }
-
-    private fun writePlaywrightPayload(
-        lines: Lines,
-        bodyLines: List<String>,
-        isMultiLine: Boolean,
-        functionsOnString: List<String>? = null
-    ) {
-        // Build the JSON string expression first
-        lines.add("data: JSON.parse(${bodyLines.first()}")
-
-        // If multi-line, concatenate subsequent lines
-        if (isMultiLine) {
-            lines.append(" + ")
-            lines.indented {
-                (1 until bodyLines.lastIndex).forEach { i ->
-                    lines.add("${bodyLines[i]} + ")
-                }
-                lines.add(bodyLines.last())
-            }
-        }
-
-        // Apply any string transformation functions (e.g., .replace(...))
-        functionsOnString?.let { funcs ->
-            if (funcs.isNotEmpty()) {
-                // If we built a multi-line concatenation, ensure method calls are appended correctly
-                if (!isMultiLine) {
-                    // single-line: can simply append functions inline
-                    funcs.forEach { lines.append(it) }
-                } else {
-                    // multi-line: add functions each on its own line for readability
-                    lines.indented {
-                        funcs.forEach { lines.add(it) }
-                    }
-                }
-            }
-        }
-
-        // Close JSON.parse(...), then the options object entry
-        lines.append(")",
-        )
-        lines.append(",")
     }
 
     /**
