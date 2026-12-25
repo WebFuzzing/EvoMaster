@@ -13,8 +13,11 @@ import org.evomaster.core.problem.rest.data.HttpVerb
 import org.evomaster.core.problem.rest.data.RestCallAction
 import org.evomaster.core.problem.rest.data.RestCallResult
 import org.evomaster.core.problem.rest.data.RestPath
+import org.evomaster.core.problem.rest.param.BodyParam
 import org.evomaster.core.problem.rest.param.HeaderParam
 import org.evomaster.core.remote.HttpClientFactory
+import org.evomaster.core.search.gene.collection.EnumGene
+import org.evomaster.core.search.gene.numeric.IntegerGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.gene.wrapper.OptionalGene
 import org.junit.jupiter.api.Assertions.*
@@ -25,6 +28,7 @@ import java.net.InetSocketAddress
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.ws.rs.client.Entity
 
 /** Compare actual searched and generated requests, not just generated source strings. */
 class HttpWsRequestHeadersTest : WriterTestBase() {
@@ -49,6 +53,37 @@ class HttpWsRequestHeadersTest : WriterTestBase() {
             }.toMutableList())
         }
         verifyRequests(format, cases)
+    }
+
+    @ParameterizedTest
+    @EnumSource(OutputFormat::class, names = ["JAVA_JUNIT_5", "KOTLIN_JUNIT_5"])
+    fun repeatedLanguagesPreserveCookieAuthorizationAndJsonContentType(format: OutputFormat) {
+        // Only the list-valued field repeats. The other fields must survive unchanged.
+        val action = RestCallAction("1", HttpVerb.POST, RestPath("/"), mutableListOf(
+            HeaderParam("Accept-Language", StringGene("first", "en")),
+            HeaderParam("accept-language", StringGene("second", "fr")),
+            HeaderParam("Cookie", StringGene("cookie", "a=1; b=2")),
+            BodyParam(IntegerGene("body", 42), EnumGene("type", listOf("application/json")))
+        )).apply {
+            auth = HttpWsAuthenticationInfo("fixed", listOf(
+                AuthenticationHeader("Authorization", "Bearer fixed")
+            ), null, false, null)
+        }
+        verifyRequests(format, listOf(action))
+    }
+
+    @ParameterizedTest
+    @EnumSource(OutputFormat::class, names = ["JAVA_JUNIT_5", "KOTLIN_JUNIT_5"])
+    fun explicitAcceptValuesAreEmittedTogetherInOrder(format: OutputFormat) {
+        // Check the explicit field only. RestTestCaseWriter emits .accept(...) separately,
+        // and RestAssured may replace that implicit value when a header is supplied.
+        val action = RestCallAction("1", HttpVerb.GET, RestPath("/"), mutableListOf(
+            HeaderParam("Accept", StringGene("first", "text/plain")),
+            HeaderParam("accept", StringGene("second", "text/html"))
+        ))
+        val writer = RestTestCaseWriter(getConfig(format), PartialOracles())
+        val code = generateMethod(writer, action, format, 0)
+        assertTrue(code.contains(""".header("Accept", "text/plain,text/html")"""), code)
     }
 
     @ParameterizedTest
@@ -81,10 +116,20 @@ class HttpWsRequestHeadersTest : WriterTestBase() {
         verifyRequests(format, cases)
     }
 
+    private fun generateMethod(writer: RestTestCaseWriter, action: RestCallAction, format: OutputFormat, index: Int): String {
+        val (_, baseUrl, individual) = EvaluatedIndividualBuilder.buildResourceEvaluatedIndividual(
+            mutableListOf(), mutableListOf(mutableListOf<SqlAction>() to mutableListOf(action)), format)
+        val result = individual.seeResult(action.getLocalId()) as RestCallResult
+        result.setTimedout(false)
+        result.setStatusCode(204)
+        return writer.convertToCompilableTestCode(TestCase(individual, "test_$index"), baseUrl).toString()
+    }
+
     private fun verifyRequests(format: OutputFormat, actions: List<RestCallAction>) {
         val captured = LinkedBlockingQueue<Map<String, List<String>>>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
+            exchange.requestBody.use { it.readBytes() }
             captured.add(exchange.requestHeaders.entries.associate { it.key.lowercase() to it.value.toList() })
             exchange.sendResponseHeaders(204, -1)
             exchange.close()
@@ -96,10 +141,10 @@ class HttpWsRequestHeadersTest : WriterTestBase() {
             val writer = RestTestCaseWriter(getConfig(format), PartialOracles())
             val expected = mutableListOf<Map<String, List<String>>>()
             val methods = actions.mapIndexed { index, action ->
-                val (_, baseUrl, individual) = EvaluatedIndividualBuilder.buildResourceEvaluatedIndividual(
-                    mutableListOf(), mutableListOf(mutableListOf<SqlAction>() to mutableListOf(action)), format)
+                val method = generateMethod(writer, action, format, index)
                 val names = (action.parameters.filterIsInstance<HeaderParam>().map { it.name }
-                        + action.auth.headers.map { it.name }).map { it.lowercase() }.toSet()
+                        + action.auth.headers.map { it.name }).map { it.lowercase() }.toMutableSet()
+                names.add("accept")
                 val builder = client.target(url).request("*/*")
                 // HttpWsFitness sends active schema headers first, then fixed auth headers.
                 action.parameters.filterIsInstance<HeaderParam>()
@@ -107,30 +152,40 @@ class HttpWsRequestHeadersTest : WriterTestBase() {
                     .filter { it.isInUse() }
                     .forEach { builder.header(it.name, it.getRawValue()) }
                 action.auth.headers.forEach { builder.header(it.name, it.value) }
-                builder.get().close()
+                // Also compare the default Accept generated by .accept("*/*") on every request.
+                // Explicit Accept colliding with that default is a separate negotiation issue.
+                when (action.verb) {
+                    HttpVerb.GET -> builder.get().close()
+                    HttpVerb.POST -> {
+                        names.add("content-type")
+                        builder.post(Entity.json("42")).close()
+                    }
+                    else -> error("Unsupported fixture verb ${action.verb}")
+                }
                 val searched = captured.poll(5, TimeUnit.SECONDS)
                 assertNotNull(searched)
                 expected.add(searched!!.filterKeys { it in names })
 
-                val result = individual.seeResult(action.getLocalId()) as RestCallResult
-                result.setTimedout(false)
-                result.setStatusCode(204)
-                writer.convertToCompilableTestCode(TestCase(individual, "test_$index"), baseUrl).toString()
+                method
             }.joinToString("\n")
             val testImport = if (format.isJUnit4()) "org.junit.Test" else "org.junit.jupiter.api.Test"
+            // Mirror TestSuiteWriter's encoder config without changing global RestAssured state.
+            val given = """io.restassured.RestAssured.given().config(io.restassured.RestAssured.config()
+                .encoderConfig(io.restassured.config.EncoderConfig.encoderConfig()
+                    .appendDefaultContentCharsetToContentTypeIfUndefined(false)))"""
             val code = if (format.isJava()) """
                 import $testImport;
-                import static io.restassured.RestAssured.given;
                 import static org.hamcrest.Matchers.*;
                 public class HeaderProbe {
+                    private io.restassured.specification.RequestSpecification given() { return $given; }
                     private String baseUrlOfSut = "$url";
                     $methods
                 }
             """.trimIndent() else """
                 import $testImport
-                import io.restassured.RestAssured.given
                 import org.hamcrest.Matchers.*
                 class HeaderProbe {
+                    private fun given() = $given
                     private val baseUrlOfSut = "$url"
                     $methods
                 }

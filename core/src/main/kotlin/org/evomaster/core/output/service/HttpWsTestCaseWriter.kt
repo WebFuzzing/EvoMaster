@@ -298,53 +298,30 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
             .filter { elc?.token == null || !(it.name.equals(elc.token.sendName, true)) }
             .filter { it.isInUse() }
 
-        // Match the field value Jersey sends during search. HttpWsFitness adds schema values
-        // before fixed auth values, and Jersey joins case-insensitive duplicates in that order.
-        // Separate RestAssured calls can overwrite a value or send separate field lines.
-        // Keep empty entries too. In pay-publicapi two empty X-Forwarded-For values became ","
-        // and getHeader returned "" on the old replay, changing the server's parsing branch.
-        // This mirrors the search client, not a general HTTP rule for combining fields.
-        val jvmHeaders = (headerParameters.map { it.name to it.getRawValue() }
-                + call.auth.headers.map { it.name to it.value }).groupBy { it.first.lowercase() }
-        val emittedJvmHeaders = mutableSetOf<String>()
-        fun jvmHeaderValue(name: String): String? {
-            val key = name.lowercase()
-            if (!emittedJvmHeaders.add(key)) return null
-            val value = jvmHeaders.getValue(key).joinToString(",") { it.second }
-            return GeneUtils.applyEscapes(value, GeneUtils.EscapeMode.BODY, format)
-        }
-
-        //headers in specified auth info
-        call.auth.headers.forEach {
-            if (format.isJavaOrKotlin()) {
-                jvmHeaderValue(it.name)?.let { value ->
-                    lines.add(".$set(\"${it.name}\", \"$value\") // ${call.auth.name}")
-                }
-            } else if (format.isPython()) {
-                lines.add("headers[\"${it.name}\"] = \"${it.value}\"")
-            } else if (format.isPlaywright()) {
-                lines.add("'${it.name}': '${it.value}', // ${call.auth.name}")
-            } else {
-                lines.add(".$set(\"${it.name}\", \"${it.value}\") // ${call.auth.name}")
-            }
-        }
-
-        //headers from schema
-        headerParameters
-            .forEach {
-                val x = it.getRawValue()
-                val escapedHeader = GeneUtils.applyEscapes(x, GeneUtils.EscapeMode.BODY, format)
-                if (format.isJavaOrKotlin()) {
-                    jvmHeaderValue(it.name)?.let { value -> lines.add(".$set(\"${it.name}\", \"$value\")") }
-                } else if (format.isPython()) {
-                    lines.add("headers[\"${it.name}\"] = \"${escapedHeader}\"")
+        if (format.isJavaOrKotlin()) {
+            writeJvmHeaders(call, headerParameters, lines)
+        } else {
+            call.auth.headers.forEach {
+                if (format.isPython()) {
+                    lines.add("headers[\"${it.name}\"] = \"${it.value}\"")
                 } else if (format.isPlaywright()) {
-                        lines.add("'${it.name}': '${escapedHeader}',")
+                    lines.add("'${it.name}': '${it.value}', // ${call.auth.name}")
                 } else {
-
-                    lines.add(".$set(\"${it.name}\", \"${escapedHeader}\")")
+                    lines.add(".$set(\"${it.name}\", \"${it.value}\") // ${call.auth.name}")
                 }
             }
+
+            headerParameters.forEach {
+                val escapedHeader = GeneUtils.applyEscapes(it.getRawValue(), GeneUtils.EscapeMode.BODY, format)
+                if (format.isPython()) {
+                    lines.add("headers[\"${it.name}\"] = \"$escapedHeader\"")
+                } else if (format.isPlaywright()) {
+                    lines.add("'${it.name}': '$escapedHeader',")
+                } else {
+                    lines.add(".$set(\"${it.name}\", \"$escapedHeader\")")
+                }
+            }
+        }
 
         if (elc != null) {
 
@@ -375,6 +352,27 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
         }
     }
 
+
+    private fun writeJvmHeaders(call: HttpWsAction, headerParameters: List<HeaderParam>, lines: Lines) {
+        // Match the field value Jersey sends during search. HttpWsFitness adds schema values
+        // before fixed auth values, and Jersey joins case-insensitive duplicates in that order.
+        // Separate RestAssured calls can overwrite a value or send separate field lines.
+        // Keep empty entries too. In pay-publicapi two empty X-Forwarded-For values became ","
+        // and getHeader returned "" on the old replay, changing the server's parsing branch.
+        // This mirrors the search client, not a general HTTP rule for combining fields.
+        val values = (headerParameters.map { it.name to it.getRawValue() }
+                + call.auth.headers.map { it.name to it.value })
+            .groupByTo(mutableMapOf(), { it.first.lowercase() }, { it.second })
+
+        // Emit each group once, retaining the original position and comment of fixed auth headers.
+        fun emit(name: String, comment: String = "") {
+            val group = values.remove(name.lowercase()) ?: return
+            val escaped = GeneUtils.applyEscapes(group.joinToString(","), GeneUtils.EscapeMode.BODY, format)
+            lines.add(".header(\"$name\", \"$escaped\")$comment")
+        }
+        call.auth.headers.forEach { emit(it.name, " // ${call.auth.name}") }
+        headerParameters.forEach { emit(it.name) }
+    }
 
     protected fun handleResponseAfterTheCall(
             call: HttpWsAction,
