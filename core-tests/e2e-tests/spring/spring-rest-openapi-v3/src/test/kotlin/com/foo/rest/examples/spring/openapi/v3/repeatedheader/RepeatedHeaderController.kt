@@ -6,10 +6,16 @@ import org.evomaster.client.java.controller.api.dto.auth.AuthenticationDto
 
 class RepeatedHeaderController : SpringController(RepeatedHeaderApplication::class.java) {
 
+    // Use fixed headers to reproduce the two empty values from pay-publicapi on every
+    // authenticated call. The spelling differs, but both entries belong to the same field.
     override fun getInfoForAuthentication() = listOf(
         AuthenticationDto("repeated").apply {
-            fixedHeaders.add(Header().apply { name = "X-Test"; value = "first" })
-            fixedHeaders.add(Header().apply { name = "x-test"; value = "second" })
+            for (field in listOf("X-Forwarded-For", "x-forwarded-for")) {
+                fixedHeaders.add(Header().apply {
+                    name = field
+                    value = ""
+                })
+            }
         }
     )
 }

@@ -14,10 +14,12 @@ class RepeatedHeaderEMTest : SpringTestBase() {
     }
 
     @Test
-    fun generatedTestsPreserveRepeatedHeaderOrder() {
+    fun generatedTestsPreserveTwoEmptyForwardedForValues() {
         runTestHandlingFlakyAndCompilation("RepeatedHeader", "org.foo.RepeatedHeader", 100) { args ->
+            // Jersey sends a single comma. Separate RestAssured calls used to leave an
+            // empty value instead. The harness compiles and replays the generated 200 assertion.
             val solution = initAndRun(args)
-            assertHasAtLeastOne(solution, HttpVerb.GET, 200, "/repeated-header", "ordered")
+            assertHasAtLeastOne(solution, HttpVerb.GET, 200, "/v1/refunds", null)
         }
     }
 }

@@ -298,9 +298,12 @@ abstract class HttpWsTestCaseWriter : ApiTestCaseWriter() {
             .filter { elc?.token == null || !(it.name.equals(elc.token.sendName, true)) }
             .filter { it.isInUse() }
 
-        // Jersey joins same-name headers case-insensitively with a comma. RestAssured
-        // can instead overwrite an earlier .header call. Preserve the searched values
-        // and their order: schema headers first, then fixed authentication headers.
+        // Match the field value Jersey sends during search. HttpWsFitness adds schema values
+        // before fixed auth values, and Jersey joins case-insensitive duplicates in that order.
+        // Separate RestAssured calls can overwrite a value or send separate field lines.
+        // Keep empty entries too. In pay-publicapi two empty X-Forwarded-For values became ","
+        // and getHeader returned "" on the old replay, changing the server's parsing branch.
+        // This mirrors the search client, not a general HTTP rule for combining fields.
         val jvmHeaders = (headerParameters.map { it.name to it.getRawValue() }
                 + call.auth.headers.map { it.name to it.value }).groupBy { it.first.lowercase() }
         val emittedJvmHeaders = mutableSetOf<String>()
