@@ -49,18 +49,18 @@ class SqlWriterTest {
         val foreignKey = ForeignKey(listOf(fkCol1, fkCol2), targetTableId, listOf(pkCol1, pkCol2))
         val sourceTable = Table(sourceTableId, setOf(fkCol1, fkCol2), setOf(foreignKey))
 
-        val pkUniqueId = 1L
+        val pkUniqueId = 100L
         val pkGene1 = SqlPrimaryKeyGene("pk1", targetTableId, IntegerGene("pk1", 10), pkUniqueId)
         val pkGene2 = SqlPrimaryKeyGene("pk2", targetTableId, IntegerGene("pk2", 20), pkUniqueId)
-        val targetAction = SqlAction(targetTable, setOf(pkCol1, pkCol2), 100L, listOf(pkGene1, pkGene2))
+        val targetAction = SqlAction(targetTable, setOf(pkCol1, pkCol2), pkUniqueId, listOf(pkGene1, pkGene2))
         targetAction.setLocalId("0")
 
-        val fkUniqueId = 2L
+        val fkUniqueId = 101L
         val fkGene1 = SqlForeignKeyGene("fk1", fkUniqueId, targetTableId, "pk1", false,
             otherSourceColumnsInCompositeFK = setOf("fk2"), uniqueIdOfPrimaryKey = pkUniqueId)
         val fkGene2 = SqlForeignKeyGene("fk2", fkUniqueId, targetTableId, "pk2", false,
             otherSourceColumnsInCompositeFK = setOf("fk1"), uniqueIdOfPrimaryKey = pkUniqueId)
-        val sourceAction = SqlAction(sourceTable, setOf(fkCol1, fkCol2), 101L, listOf(fkGene1, fkGene2))
+        val sourceAction = SqlAction(sourceTable, setOf(fkCol1, fkCol2), fkUniqueId, listOf(fkGene1, fkGene2))
         sourceAction.setLocalId("1")
 
         val format = OutputFormat.JAVA_JUNIT_5
@@ -91,9 +91,15 @@ class SqlWriterTest {
             val parentId = TableId("parent_row")
             val childId = TableId("child_row")
             val pk = Column("id", ColumnDataType.INTEGER, databaseType = DatabaseType.H2, primaryKey = true, autoIncrement = true)
-            val fk = Column("parent_id", ColumnDataType.INTEGER, databaseType = DatabaseType.H2, foreignKeyToAutoIncrement = true)
+            // The middle row shares its primary key with the parent. The leaf inherits the
+            // auto-increment metadata even when the root key is already known.
+            val fk = Column("parent_id", ColumnDataType.INTEGER, databaseType = DatabaseType.H2,
+                primaryKey = true, foreignKeyToAutoIncrement = true)
+            val leafFk = Column("child_id", ColumnDataType.INTEGER, databaseType = DatabaseType.H2,
+                foreignKeyToAutoIncrement = true)
             val parent = Table(parentId, setOf(pk), emptySet())
             val child = Table(childId, setOf(fk), setOf(ForeignKey(listOf(fk), parentId, listOf(pk))))
+            val leaf = Table(TableId("leaf_row"), setOf(leafFk), setOf(ForeignKey(listOf(leafFk), childId, listOf(fk))))
             val parentGene = SqlPrimaryKeyGene("id", parentId,
                 when (kind) {
                     "generated" -> SqlAutoIncrementGene("id")
@@ -101,18 +107,24 @@ class SqlWriterTest {
                     else -> IntegerGene("id", 9)
                 }, 100L)
             val parentAction = SqlAction(parent, setOf(pk), 100L, listOf(parentGene), representExistingData = kind == "existing")
+            val parentRef = SqlForeignKeyGene("parent_id", 101L, parentId, "id", false, uniqueIdOfPrimaryKey = 100L)
             val childAction = SqlAction(child, setOf(fk), 101L, listOf(
-                SqlForeignKeyGene("parent_id", 101L, parentId, "id", false, uniqueIdOfPrimaryKey = 100L)))
-            val actions = listOf(parentAction, childAction)
+                SqlPrimaryKeyGene("parent_id", childId, parentRef, 101L)))
+            val leafAction = SqlAction(leaf, setOf(leafFk), 102L, listOf(
+                SqlForeignKeyGene("child_id", 102L, childId, "parent_id", false, uniqueIdOfPrimaryKey = 101L)))
+            val actions = listOf(parentAction, childAction, leafAction)
             actions.forEachIndexed { i, action -> action.setLocalId(i.toString()) }
             val lines = Lines(format)
             SqlWriter.handleDbInitialization(format, actions.map {
                 EvaluatedDbAction(it, SqlActionResult(it.getLocalId()).apply { setInsertExecutionResult(true) })
             }, lines, sqlInsertionVars = mutableListOf(), skipFailure = false)
             val text = lines.toString()
-            if (kind == "generated") assertTrue(text.contains(".r(\"parent_id\", 100L)"), text)
-            else {
-                assertTrue(text.contains(".d(\"parent_id\", \"9\")"), text)
+            if (kind == "generated") {
+                assertTrue(text.contains(""".r("parent_id", 100L)"""), text)
+                assertTrue(text.contains(""".r("child_id", 101L)"""), text)
+            } else {
+                assertTrue(text.contains(""".d("parent_id", "9")"""), text)
+                assertTrue(text.contains(""".d("child_id", "9")"""), text)
                 assertFalse(text.contains(".r("), text)
             }
             // Compile the generated DSL. Execution through the real SQL runner is checked below.
@@ -149,13 +161,14 @@ class SqlWriterTest {
                 DriverManager.getConnection("jdbc:h2:mem:${UUID.randomUUID()}").use { connection ->
                     connection.createStatement().use {
                         it.execute("CREATE TABLE parent_row(id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY)")
-                        it.execute("CREATE TABLE child_row(parent_id INTEGER REFERENCES parent_row(id))")
+                        it.execute("CREATE TABLE child_row(parent_id INTEGER PRIMARY KEY REFERENCES parent_row(id))")
+                        it.execute("CREATE TABLE leaf_row(child_id INTEGER NOT NULL REFERENCES child_row(parent_id))")
                         if (kind == "existing") it.execute("INSERT INTO parent_row(id) VALUES (9)")
                     }
                     val inserted = SqlScriptRunner.execInsert(connection, generated)
                     assertTrue(inserted.executionResults.all { it })
                     connection.createStatement().use { statement ->
-                        statement.executeQuery("SELECT c.parent_id FROM child_row c JOIN parent_row p ON c.parent_id = p.id").use {
+                        statement.executeQuery("SELECT child_id FROM leaf_row").use {
                             assertTrue(it.next())
                             assertEquals(if (kind == "generated") 1 else 9, it.getInt(1))
                             assertFalse(it.next())
