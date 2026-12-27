@@ -46,11 +46,30 @@ import org.evomaster.core.database.sql.schema.TableId
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.NullAndEmptySource
 import org.junit.jupiter.params.provider.ValueSource
 import javax.ws.rs.core.MediaType
 
 class TestCaseWriterTest : WriterTestBase(){
+
+    @ParameterizedTest
+    @EnumSource(OutputFormat::class, names = ["JAVA_JUNIT_5", "KOTLIN_JUNIT_5", "JS_JEST", "JS_PLAYWRIGHT", "PYTHON_UNITTEST"])
+    fun jsonLiteralPreservesNumberSpellingAndLineEndings(format: OutputFormat) {
+        val writer = RestTestCaseWriter(getConfig(format), PartialOracles())
+        val lines = Lines(format)
+        writer.printSendJsonBody("{\r\n  \"value\": 1e2\n}\r\n", lines)
+
+        // Check the source literal before any client-side parsing or serialization.
+        val literal = """"{\r\n  \"value\": 1e2\n}\r\n""""
+        val expected = when (format) {
+            OutputFormat.JS_JEST -> ".send($literal)"
+            OutputFormat.JS_PLAYWRIGHT -> "data: JSON.parse($literal),"
+            OutputFormat.PYTHON_UNITTEST -> "body = $literal"
+            else -> ".body($literal)"
+        }
+        assertEquals(expected, lines.toString().trimEnd())
+    }
 
     @Test
     fun testMultilineFaultDiagnosticStaysOnOneCommentLine() {
