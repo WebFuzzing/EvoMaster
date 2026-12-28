@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import org.evomaster.client.java.controller.opensearch.OpenSearchHeuristicsCalculator;
+import org.evomaster.client.java.controller.opensearch.operations.QueryOperation;
 import org.evomaster.client.java.instrumentation.OpenSearchCommand;
 import org.evomaster.client.java.utils.SimpleLogger;
 
@@ -62,6 +63,7 @@ public class OpenSearchHandler {
     private OpenSearchDistanceWithMetrics computeCommandDistance(OpenSearchCommand command) {
         List<String> indexName = command.getIndex();
         List<?> documents = getDocuments(indexName);
+        QueryOperation operation = calculator.parseQuery(command.getQuery());
 
         double min = Double.MAX_VALUE;
         int numberOfEvaluatedDocuments = 0;
@@ -69,7 +71,7 @@ public class OpenSearchHandler {
             numberOfEvaluatedDocuments += 1;
             double findDistance;
             try {
-                findDistance = calculator.computeExpression(command.getQuery(), doc);
+                findDistance = calculator.computeExpression(operation, doc);
             } catch (Exception ex) {
                 SimpleLogger.uniqueWarn("Failed to compute find: " + command.getQuery() + " with data " + doc);
                 findDistance = Double.MAX_VALUE;

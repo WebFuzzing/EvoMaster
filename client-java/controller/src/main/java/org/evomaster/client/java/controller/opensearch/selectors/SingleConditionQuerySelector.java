@@ -1,5 +1,6 @@
 package org.evomaster.client.java.controller.opensearch.selectors;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.evomaster.client.java.controller.opensearch.operations.QueryOperation;
 
 import static org.evomaster.client.java.controller.opensearch.utils.OpenSearchQueryHelper.extractQueryKind;
@@ -9,14 +10,14 @@ import static org.evomaster.client.java.controller.opensearch.utils.OpenSearchQu
  */
 abstract class SingleConditionQuerySelector extends QuerySelector {
     @Override
-    public QueryOperation getOperation(Object query) {
+    public QueryOperation getOperation(JsonNode query) {
         if (!hasTheExpectedOperator(query)) return null;
         return parse(query);
     }
 
-    protected String extractOperator(Object query) {
+    protected String extractOperator(JsonNode query) {
         return extractQueryKind(query);
     }
 
-    protected abstract QueryOperation parse(Object query);
+    protected abstract QueryOperation parse(JsonNode query);
 }
