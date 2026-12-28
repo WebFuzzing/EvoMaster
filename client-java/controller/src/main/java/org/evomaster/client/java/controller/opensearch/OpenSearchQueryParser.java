@@ -9,6 +9,9 @@ import java.util.Objects;
 import org.evomaster.client.java.controller.opensearch.operations.QueryOperation;
 import org.evomaster.client.java.controller.opensearch.selectors.TermSelector;
 import org.evomaster.client.java.controller.opensearch.selectors.QuerySelector;
+import org.evomaster.client.java.utils.SimpleLogger;
+
+import static org.evomaster.client.java.controller.opensearch.utils.OpenSearchQueryHelper.extractQueryKind;
 
 public class OpenSearchQueryParser {
 
@@ -25,15 +28,25 @@ public class OpenSearchQueryParser {
             JsonNode json = OBJECT_MAPPER.readTree(query);
             return parse(json);
         } catch (IOException e) {
+            SimpleLogger.uniqueWarn("[OpenSearch] Failed to parse query JSON; distance feedback will be skipped: "
+                + e.getMessage());
             return null;
         }
     }
 
     private QueryOperation parse(JsonNode query) {
-        return selectors.stream()
+        QueryOperation operation = selectors.stream()
             .map(selector -> selector.getOperation(query))
             .filter(Objects::nonNull)
             .findFirst()
             .orElse(null);
+
+        if (operation == null) {
+            String queryKind = extractQueryKind(query);
+            SimpleLogger.uniqueWarn("[OpenSearch] Query is unsupported or has an invalid shape for distance "
+                + "calculation (kind: " + (queryKind == null ? "unknown" : queryKind) + ").");
+        }
+
+        return operation;
     }
 }

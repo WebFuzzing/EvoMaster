@@ -66,7 +66,14 @@ public class OpenSearchClientClassReplacement extends ThirdPartyMethodReplacemen
         } catch (IllegalAccessException e) {
             throw new RuntimeException(e);
         } catch (InvocationTargetException e) {
-            throw (RuntimeException) e.getCause();
+            Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
+            throw new RuntimeException(cause);
         }
     }
 
@@ -75,6 +82,10 @@ public class OpenSearchClientClassReplacement extends ThirdPartyMethodReplacemen
     }
 
     private static void addOpenSearchInfo(String method, Object query, long executionTime) {
+        if (query == null) {
+            return;
+        }
+
         OpenSearchCommand info = new OpenSearchCommand(getIndex(query), method, getQueryJson(query), executionTime);
         ExecutionTracer.addOpenSearchInfo(info);
     }
@@ -90,6 +101,9 @@ public class OpenSearchClientClassReplacement extends ThirdPartyMethodReplacemen
                 .getMethod(JSON_STRING_METHOD)
                 .invoke(openSearchQuery);
         } catch (IllegalAccessException | InvocationTargetException | NoSuchMethodException e) {
+            SimpleLogger.uniqueWarn("[OpenSearch] Failed to convert query to JSON for request type "
+                + query.getClass().getName() + "; distance feedback will be skipped: "
+                + e.getClass().getSimpleName() + ": " + e.getMessage());
             return null;
         }
     }

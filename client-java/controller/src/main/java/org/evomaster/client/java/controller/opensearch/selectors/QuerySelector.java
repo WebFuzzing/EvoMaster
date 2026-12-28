@@ -16,18 +16,13 @@ abstract public class QuerySelector {
 
     protected Boolean hasTheExpectedOperator(JsonNode query) {
         String actualOperator = extractOperator(query);
-        return operator().equals(actualOperator);
+        return structure().equals(actualOperator);
     }
 
     /**
      * Extracts the operator (for example $eq) from the query.
      */
     protected abstract String extractOperator(JsonNode query);
-
-    /**
-     * The operator a query must have to be considered as an instance of the corresponding operation.
-     */
-    protected abstract String operator();
 
     protected abstract String structure();
 }

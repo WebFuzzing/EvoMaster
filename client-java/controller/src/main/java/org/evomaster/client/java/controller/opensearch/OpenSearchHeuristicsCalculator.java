@@ -21,12 +21,15 @@ public class OpenSearchHeuristicsCalculator {
     }
 
     public double computeExpression(String query, Object doc) {
-        QueryOperation operation = getOperation(query);
-        return calculateDistance(operation, doc);
+        return computeExpression(parseQuery(query), doc);
     }
 
-    private QueryOperation getOperation(String query) {
+    public QueryOperation parseQuery(String query) {
         return new OpenSearchQueryParser().parse(query);
+    }
+
+    public double computeExpression(QueryOperation operation, Object doc) {
+        return calculateDistance(operation, doc);
     }
 
     private double calculateDistance(QueryOperation operation, Object doc) {

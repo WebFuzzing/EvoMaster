@@ -21,10 +21,7 @@ public class OpenSearchQueryHelper {
             return null;
         }
 
-        String kind = fields.next();
-        return kind.isEmpty()
-            ? kind
-            : Character.toUpperCase(kind.charAt(0)) + kind.substring(1);
+        return fields.next();
     }
 
     /**
@@ -45,9 +42,10 @@ public class OpenSearchQueryHelper {
     }
 
     /**
-     * Extracts the field value from a JSON query.
+     * Extracts the raw JSON value from a field-oriented query. Interpretation
+     * of that value belongs to the selector for the specific query kind.
      */
-    public static Object extractFieldValue(JsonNode query, String structure) {
+    public static JsonNode extractFieldValue(JsonNode query, String structure) {
         if (query == null) {
             return null;
         }
@@ -62,15 +60,11 @@ public class OpenSearchQueryHelper {
             return null;
         }
 
-        JsonNode fieldValue = fields.next().getValue();
-        if (fieldValue.isObject() && fieldValue.has("value")) {
-            fieldValue = fieldValue.get("value");
-        }
-
-        return jsonNodeToValue(fieldValue);
+        return fields.next().getValue();
     }
 
-    private static Object jsonNodeToValue(JsonNode value) {
+    /** Converts a JSON scalar to a plain Java value, preserving objects/arrays as JSON text. */
+    public static Object jsonNodeToValue(JsonNode value) {
         if (value == null || value.isNull()) {
             return null;
         }
