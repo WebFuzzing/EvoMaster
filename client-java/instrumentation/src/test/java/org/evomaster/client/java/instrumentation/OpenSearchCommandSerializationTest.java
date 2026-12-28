@@ -12,10 +12,36 @@ import java.io.ObjectOutputStream;
 import java.io.ObjectInputStream;
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class OpenSearchCommandSerializationTest {
+
+    @Test
+    void commandsWithSameIndexMethodAndQueryAreEqualAndDeduplicated() {
+        OpenSearchCommand first = new OpenSearchCommand(
+            Collections.singletonList("people"), "search", "{\"term\":{\"name\":\"Alice\"}}", 10L);
+        OpenSearchCommand sameQueryDifferentDuration = new OpenSearchCommand(
+            Collections.singletonList("people"), "search", "{\"term\":{\"name\":\"Alice\"}}", 20L);
+
+        assertEquals(first, sameQueryDifferentDuration);
+        assertEquals(first.hashCode(), sameQueryDifferentDuration.hashCode());
+
+        Set<OpenSearchCommand> commands = new HashSet<>();
+        commands.add(first);
+        commands.add(sameQueryDifferentDuration);
+        assertEquals(1, commands.size());
+
+        assertNotEquals(first, new OpenSearchCommand(
+            Collections.singletonList("people"), "search", "{\"term\":{\"name\":\"Bob\"}}", 10L));
+        assertNotEquals(first, new OpenSearchCommand(
+            Collections.singletonList("other"), "search", "{\"term\":{\"name\":\"Alice\"}}", 10L));
+        assertNotEquals(first, new OpenSearchCommand(
+            Collections.singletonList("people"), "get", "{\"term\":{\"name\":\"Alice\"}}", 10L));
+    }
 
     @Test
     void commandWithRealOpenSearchQueryJsonIsJavaSerializable() throws Exception {

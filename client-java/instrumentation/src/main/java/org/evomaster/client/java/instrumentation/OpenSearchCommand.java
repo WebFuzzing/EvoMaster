@@ -2,6 +2,7 @@ package org.evomaster.client.java.instrumentation;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Objects;
 
 public class OpenSearchCommand implements Serializable {
     /**
@@ -49,5 +50,20 @@ public class OpenSearchCommand implements Serializable {
 
     public long getExecutionTime() {
         return executionTime;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        OpenSearchCommand that = (OpenSearchCommand) o;
+        return Objects.equals(index, that.index)
+            && Objects.equals(method, that.method)
+            && Objects.equals(queryJson, that.queryJson);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(index, method, queryJson);
     }
 }
