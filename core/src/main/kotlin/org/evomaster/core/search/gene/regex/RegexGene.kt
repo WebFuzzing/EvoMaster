@@ -70,16 +70,6 @@ class RegexGene(
         }
 
     /**
-     * Prefix to use with JVM regex, as they do not make use of [DisjunctionRxGene.extraPrefix], can be set on [randomize].
-     */
-    private var javaPrefix : String = ""
-
-    /**
-     * Postfix to use with JVM regex, as they do not make use of [DisjunctionRxGene.extraPostfix], can be set on [randomize].
-     */
-    private var javaPostfix : String = ""
-
-    /**
      * The value of each capture group (the key being its group number) as of the last time the tree was rendered.
      * Backreferences read the value of their group from here, see [BackReferenceRxGene].
      *
@@ -124,8 +114,6 @@ class RegexGene(
 
     override fun copyContent(): Gene {
         val copy = RegexGene(name, disjunctions.copy() as DisjunctionListRxGene, sourceRegex, regexType, fixedValue, usingFixedValue, externalRegexFlags)
-        copy.javaPrefix=javaPrefix
-        copy.javaPostfix=javaPostfix
         return copy
     }
 
@@ -148,8 +136,7 @@ class RegexGene(
             if (matcher.reset(getValueAsRawString()).find()) {
                 return
             }
-            val assertionRepairResult = disjunctions.attemptAssertionRepair(randomness)
-            setPrefixAndPostfix(assertionRepairResult, randomness)
+            disjunctions.attemptAssertionRepair(randomness)
             if (matcher.reset(getValueAsRawString()).find()) {
                 return
             }
@@ -160,28 +147,6 @@ class RegexGene(
         val message = "Could not repair value for regex: \"$sourceRegex\", last tried: \"${getValueAsRawString()}\""
         assert(false) { message }
         log.warn(message)
-    }
-
-    /**
-     * Set prefix and postfix according to [repairResult], which may carry requirements (like empty prefix
-     * or "a" as postfix). If a side has no requirements (neededPre/Postfix is null) we can randomly set
-     * a pre/postfix.
-     */
-    private fun setPrefixAndPostfix(repairResult: AssertionRepairResult, randomness: Randomness) {
-        if (repairResult.success) {
-            javaPrefix = repairResult.neededPrefix
-                ?: if (randomness.nextBoolean()) {
-                    ""
-                } else {
-                    "prefix_"
-                }
-            javaPostfix = repairResult.neededPostfix
-                ?: if (randomness.nextBoolean()) {
-                    ""
-                } else {
-                    "_postfix"
-                }
-        }
     }
 
     @Deprecated("Do not call directly outside this package. Call setFromStringValue")
@@ -273,11 +238,7 @@ class RegexGene(
         // rendering from the regex gene tree root, so we clear the previous captured values
         capturedValues.clear()
 
-        return if(requiresAssertionHandling){
-            javaPrefix + disjunctions.getValueAsPrintableString(targetFormat = null) + javaPostfix
-        } else {
-            disjunctions.getValueAsPrintableString(targetFormat = null)
-        }
+        return disjunctions.getValueAsPrintableString(targetFormat = null)
     }
 
     override fun getValueAsPrintableString(previousGenes: List<Gene>, mode: GeneUtils.EscapeMode?, targetFormat: OutputFormat?, extraCheck: Boolean): String {

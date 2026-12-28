@@ -50,6 +50,24 @@ class AssertionRxGene(
     val flags: RegexFlags = RegexFlags()
 ) : RxTerm, CompositeFixedGene("assertion:${assertionType.name}", listOfNotNull(innerGene)) {
 
+    /**
+     * Whether this assertion requires empty text rendered before it. This matches the start of the string.
+     * That is `\A`, and `^` without the multiline flag.
+     */
+    val requiresEmptyBefore: Boolean =
+        assertionType == AssertionType.START_OF_INPUT || (assertionType == AssertionType.CARET && !flags.multiline)
+
+    /**
+     * Whether this assertion requires empty text rendered after it. This matches the end of the string.
+     * That is `\z`, and `$` without the multiline flag.
+     *
+     * Note: Java $ actually allows a final line terminator (like \Z), even though it was not documented before Java 20.
+     * For now, we make non-multiline Java $ behave like \z (strict) as it could cause issues elsewhere in EM otherwise
+     * and repairs also treat $ as strict.
+     */
+    val requiresEmptyAfter: Boolean =
+        assertionType == AssertionType.END_OF_INPUT || (assertionType == AssertionType.DOLLAR && !flags.multiline)
+
     init {
         require(assertionType.usesInnerGene || innerGene == null) {
             "$assertionType is a boundary assertion type and cannot carry inner content"

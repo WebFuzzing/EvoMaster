@@ -372,6 +372,12 @@ Draft PRs have cheaper CI settings.
 Note that no CI is run outside a PR, unless in the master branch.
 
 When a PR is ready, remove the draft tag, and see if full CI finds any new issue.
+
+We currently have automated reviews of PRs from an LLM, in particular Open Code Review (OCR). 
+You should check those comments before asking a review from a human. 
+Addressing all requests from an LLM is not mandatory, as at times they might be wrong. 
+Address what you think is correct. 
+
 If CI is green, then you need on GitHub Actions to ask for a _review_ by the architect of _EvoMaster_ (or your direct supervisor if you are a student, see [notes for students](./for_msc_bsc_students.md)).
 
 When making PRs, please remember that _small is beautiful_. If you can divide your work in small separated units that can be reviewed separately, that would be better than a 10k-50k LOCs single PR...

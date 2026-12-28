@@ -587,7 +587,7 @@ class DisjunctionRxGene(
                 assertion.flags.lineTerminatorRanges.sample(randomness).toString()
             }
             if (forceExactMatch(target, candidate)) {
-                return AssertionRepairResult.SUCCESS
+                return AssertionRepairResult.stillNeeded("", false)
             }
         }
         return AssertionRepairResult.FAILURE

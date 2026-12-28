@@ -30,32 +30,18 @@ class GeneRegexEcma262Visitor : RegexEcma262BaseVisitor<VisitResult>(){
     private var captureGroupCount = 0
 
     /**
-     * Interprets a \c<x> token text according to JS semantics.
-     * [inCharClass] controls whether digits/underscore are valid control letters.
-     * Returns either a single control char, or the literal chars.
+     * Interprets a \c<x> token as the control character that it represents.
+     * The lexer only produces this token when x is a letter (CharacterEscape), or a digit/underscore within
+     * a class (ClassControlEscape). In any other case \c is not an escape and the backslash is a literal
+     * (see LiteralBackslashBefore_c in the grammar).
      */
-    private fun interpretControlEscapeLetterSequence(txt: String, inCharClass: Boolean): String {
-        // txt is one of: "\c", "\cX" for some X
-        if (txt.length == 2) {
-            // bare \c: always a literal backslash + c
-            return txt
-        }
-        val x = txt[2]
-        val isValidControlLetter = x in 'A'..'Z' || x in 'a'..'z'   // [A-Za-z]: valid everywhere
-                || (inCharClass && (x in '0'..'9' || x == '_'))          // [0-9_]: valid only within char class
-        return if (isValidControlLetter) {
-            Character.toString(x.code % 32)                               // control char
-        } else {
-            // \c_ outside class, \c! anywhere, etc.: literal \, c, x
-            txt
-        }
-    }
+    private fun interpretControlEscape(txt: String): String = Character.toString(txt[2].code % 32)
 
     /**
      * Shared code for `AtomEscape` and `ClassEscape`, resolving `CharacterEscape`s into the required string.
      */
-    private fun resolveCharacterEscapeString(txt: String, inCharClass: Boolean): String = when {
-        txt[1] == 'c' -> interpretControlEscapeLetterSequence(txt, inCharClass)
+    private fun resolveCharacterEscapeString(txt: String): String = when {
+        txt[1] == 'c' -> interpretControlEscape(txt)
         txt[1] in escapeMap -> escapeMap[txt[1]]!!
         txt[1] in hexEscapePrefixes -> Character.toString(txt.substring(2).toInt(16))
         // we use 0 to 7 here as those are octal digits
@@ -454,7 +440,9 @@ class GeneRegexEcma262Visitor : RegexEcma262BaseVisitor<VisitResult>(){
             ctx.CharacterClassEscape() != null ->
                 CharacterClassEscapeRxGene(ctx.text.substring(1), regexType = RegexType.ECMA_262).multiCharRange.ranges
             ctx.CharacterEscape() != null ->
-                resolveCharacterEscapeString(ctx.text, inCharClass = true).map { CharacterRange(it, it) }
+                resolveCharacterEscapeString(ctx.text).map { CharacterRange(it, it) }
+            ctx.ClassControlEscape() != null -> // \c[0-9_]
+                interpretControlEscape(ctx.text).map { CharacterRange(it, it) }
             else -> listOf(CharacterRange(8, 8)) // backspace char
         }
         return res
@@ -472,7 +460,7 @@ class GeneRegexEcma262Visitor : RegexEcma262BaseVisitor<VisitResult>(){
             return VisitResult(BackReferenceRxGene(txt.substring(1).toInt()))
         }
         // CharacterEscape
-        val charEscapeResult = resolveCharacterEscapeString(txt, inCharClass = false)
+        val charEscapeResult = resolveCharacterEscapeString(txt)
         return VisitResult(PatternCharacterBlockGene(txt, charEscapeResult))
     }
 }
