@@ -97,9 +97,19 @@ public class OpenSearchClientClassReplacement extends ThirdPartyMethodReplacemen
                 return null;
             }
 
-            return (String) openSearchQuery.getClass()
+            Object queryJson = openSearchQuery.getClass()
                 .getMethod(JSON_STRING_METHOD)
                 .invoke(openSearchQuery);
+            if (queryJson == null) {
+                return null;
+            }
+            if (!(queryJson instanceof String)) {
+                SimpleLogger.uniqueWarn("[OpenSearch] Query JSON serializer returned unexpected type "
+                    + queryJson.getClass().getName() + " for request type " + query.getClass().getName()
+                    + "; distance feedback will be skipped.");
+                return null;
+            }
+            return (String) queryJson;
         } catch (IllegalAccessException | InvocationTargetException | NoSuchMethodException e) {
             SimpleLogger.uniqueWarn("[OpenSearch] Failed to convert query to JSON for request type "
                 + query.getClass().getName() + "; distance feedback will be skipped: "
