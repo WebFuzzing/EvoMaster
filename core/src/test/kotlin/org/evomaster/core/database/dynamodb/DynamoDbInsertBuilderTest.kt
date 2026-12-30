@@ -51,13 +51,13 @@ class DynamoDbInsertBuilderTest {
         val actions = DynamoDbInsertBuilder.buildInsertActions(listOf(validQuery()), Randomness())
 
         assertEquals(1, actions.size)
-        val attributes = actions.single().attributes
+        val genes = actions.single().genes
         assertEquals("WorldCupPlayers", actions.single().tableName)
-        val countryGene = attributes[0].gene as StringGene
+        val countryGene = genes[0] as StringGene
         assertEquals("Argentina", countryGene.value)
         assertTrue(countryGene.isMutable())
-        assertEquals("10.50", (attributes[1].gene as BigDecimalGene).value.toPlainString())
-        assertTrue((attributes[2].gene as BooleanGene).value)
+        assertEquals("10.50", (genes[1] as BigDecimalGene).value.toPlainString())
+        assertTrue((genes[2] as BooleanGene).value)
     }
 
     @Test
@@ -71,7 +71,7 @@ class DynamoDbInsertBuilderTest {
         )
 
         val action = DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single()
-        val purposeGene = action.attributes.first { it.attributeName == "purpose" }.gene
+        val purposeGene = action.genes.first { it.name == "purpose" }
 
         assertTrue(purposeGene is StringGene)
         val stringGene = purposeGene as StringGene
@@ -135,17 +135,17 @@ class DynamoDbInsertBuilderTest {
         val replay = DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single()
 
         assertEquals(
-            first.attributes.map { it.gene.getValueAsRawString() },
-            replay.attributes.map { it.gene.getValueAsRawString() }
+            first.genes.map { it.getValueAsRawString() },
+            replay.genes.map { it.getValueAsRawString() }
         )
         assertEquals(
             listOf("Argentina", "10.50", "true"),
-            first.attributes.take(3).map { it.gene.getValueAsRawString() }
+            first.genes.take(3).map { it.getValueAsRawString() }
         )
-        val recordKey = first.attributes[3].gene as StringGene
+        val recordKey = first.genes[3] as StringGene
         assertFalse(recordKey.value.isEmpty())
         assertEquals(1, recordKey.minLength)
-        val matchNumber = first.attributes[4].gene as BigDecimalGene
+        val matchNumber = first.genes[4] as BigDecimalGene
         assertTrue(matchNumber.isLocallyValid())
         assertTrue(matchNumber.value.precision() <= 38)
     }
@@ -160,8 +160,8 @@ class DynamoDbInsertBuilderTest {
         val second = DynamoDbInsertBuilder.buildInsertActions(listOf(query), randomness).single()
 
         assertNotEquals(
-            first.attributes.last().gene.getValueAsRawString(),
-            second.attributes.last().gene.getValueAsRawString()
+            first.genes.last().getValueAsRawString(),
+            second.genes.last().getValueAsRawString()
         )
     }
 
@@ -203,7 +203,7 @@ class DynamoDbInsertBuilderTest {
         val dto = DynamoDbDtoUtils.fromPlainValue("userData", payload)
         val query = DynamoDbFailedQuery("Users", listOf(dto))
         val action = DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single()
-        val rootGene = action.attributes.single().gene as ObjectGene
+        val rootGene = action.genes.single() as ObjectGene
 
         assertTrue(rootGene.isFixed)
         assertTrue(rootGene.isMutable())
@@ -258,7 +258,7 @@ class DynamoDbInsertBuilderTest {
             choice.getViewOfChildren().map { it::class }
         )
 
-        assertEquals(dto, action.attributes.single().toDto())
+        assertEquals(dto, action.toAttributeDtos().single())
     }
 
     @Test
@@ -276,7 +276,7 @@ class DynamoDbInsertBuilderTest {
         )
         val query = DynamoDbFailedQuery("PlayerCollections", listOf(tagsDto))
         val action = DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single()
-        val tagsGene = action.attributes.single().gene as HeterogeneousListGene
+        val tagsGene = action.genes.single() as HeterogeneousListGene
 
         assertEquals(
             listOf("tags_0", "tags_1", "tags_2", "tags_3", "tags_4", "tags_5"),
@@ -300,8 +300,8 @@ class DynamoDbInsertBuilderTest {
         val query = DynamoDbFailedQuery("WorldCupPlayers", listOf(ssDto, nsDto))
 
         val action = DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single()
-        val ssGene = action.attributes[0].gene as ProtectedUniqueArrayGene<*>
-        val nsGene = action.attributes[1].gene as ProtectedUniqueArrayGene<*>
+        val ssGene = action.genes[0] as ProtectedUniqueArrayGene<*>
+        val nsGene = action.genes[1] as ProtectedUniqueArrayGene<*>
 
         assertTrue(ssGene.template is StringGene)
         assertTrue(nsGene.template is BigDecimalGene)
@@ -311,8 +311,8 @@ class DynamoDbInsertBuilderTest {
         (ssGene.getViewOfElements()[0] as StringGene).value = "striker"
         (nsGene.getViewOfElements()[0] as BigDecimalGene).value = BigDecimal("7")
 
-        val updatedSsDto = action.attributes[0].toDto()
-        val updatedNsDto = action.attributes[1].toDto()
+        val updatedSsDto = DynamoDbAction.toDto(action.genes[0])
+        val updatedNsDto = DynamoDbAction.toDto(action.genes[1])
         assertEquals(DynamoDbValueTypeDto.STRING_SET, updatedSsDto.type)
         assertEquals(listOf("forward", "striker"), updatedSsDto.setValue)
         assertEquals(DynamoDbValueTypeDto.NUMBER_SET, updatedNsDto.type)
@@ -330,10 +330,10 @@ class DynamoDbInsertBuilderTest {
         val dto = DynamoDbDtoUtils.fromPlainValue("profileData", payload)
         val action = DynamoDbInsertBuilder.buildInsertActions(listOf(DynamoDbFailedQuery("Users", listOf(dto))), Randomness()).single()
 
-        val roleGene = action.attributes.single().gene.flatView().filterIsInstance<StringGene>().first { it.name == "role" }
+        val roleGene = action.genes.single().flatView().filterIsInstance<StringGene>().first { it.name == "role" }
         roleGene.value = "viewer"
 
-        val updatedDto = action.attributes.single().toDto()
+        val updatedDto = action.toAttributeDtos().single()
         val profileMap = updatedDto.mapValue["profile"]!!.mapValue
         assertEquals("viewer", profileMap["role"]!!.value)
         assertEquals("engineering", profileMap["department"]!!.value)
@@ -346,11 +346,11 @@ class DynamoDbInsertBuilderTest {
         val original = DynamoDbInsertBuilder.buildInsertActions(listOf(DynamoDbFailedQuery("Tasks", listOf(dto))), Randomness()).single()
 
         val copy = original.copy() as DynamoDbAction
-        val copyStatusGene = copy.attributes.single().gene.flatView().filterIsInstance<StringGene>().first { it.name == "status" }
+        val copyStatusGene = copy.genes.single().flatView().filterIsInstance<StringGene>().first { it.name == "status" }
         copyStatusGene.value = "COMPLETED"
 
-        assertEquals("COMPLETED", copy.attributes.single().toDto().mapValue["status"]!!.value)
-        assertEquals("PENDING", original.attributes.single().toDto().mapValue["status"]!!.value)
+        assertEquals("COMPLETED", copy.toAttributeDtos().single().mapValue["status"]!!.value)
+        assertEquals("PENDING", original.toAttributeDtos().single().mapValue["status"]!!.value)
     }
 
     @Test
@@ -369,7 +369,7 @@ class DynamoDbInsertBuilderTest {
 
         val dto = DynamoDbDtoUtils.fromPlainValue("doc", entries)
         val action = DynamoDbInsertBuilder.buildInsertActions(listOf(DynamoDbFailedQuery("Items", listOf(dto))), Randomness()).single()
-        val objGene = action.attributes.single().gene as ObjectGene
+        val objGene = action.genes.single() as ObjectGene
 
         assertEquals(54, objGene.flatView().filterIsInstance<StringGene>().size)
         val z50 = objGene.fixedFields.first { it.name == "z50_str_null" } as StringGene
@@ -400,7 +400,7 @@ class DynamoDbInsertBuilderTest {
         assertTrue(z56.isMutable())
         assertFalse(z56.isActive)
 
-        val roundTripped = action.attributes.single().toDto()
+        val roundTripped = action.toAttributeDtos().single()
         assertEquals(dto, roundTripped)
     }
 
@@ -519,7 +519,7 @@ class DynamoDbInsertBuilderTest {
                 attributeFormats = linkedMapOf("attr" to format)
             }
         }
-        return DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single().attributes.single().gene
+        return DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single().genes.single()
     }
 
     /** Builds a failed query with one missing primary key and returns its generated gene. */
@@ -540,7 +540,7 @@ class DynamoDbInsertBuilderTest {
                 primaryKeyValueExamples = linkedMapOf("key" to example)
             }
         }
-        return DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single().attributes.last().gene
+        return DynamoDbInsertBuilder.buildInsertActions(listOf(query), Randomness()).single().genes.last()
     }
 
     @Test
@@ -570,9 +570,9 @@ class DynamoDbInsertBuilderTest {
         ).single()
 
         // Initial round-trip is lossless
-        assertEquals(dto, action.attributes.single().toDto())
+        assertEquals(dto, action.toAttributeDtos().single())
 
-        val rootGene = action.attributes.single().gene
+        val rootGene = action.genes.single()
         rootGene.markAllAsInitialized()
         val impact = ImpactUtils.createGeneImpact(rootGene, rootGene.name)
         val rand = Randomness().apply { updateSeed(2026L) }
@@ -615,7 +615,7 @@ class DynamoDbInsertBuilderTest {
                 onlyManipulation = false
             )
             // Serialization to DTO must always succeed and preserve non-empty sets
-            val mutatedDto = action.attributes.single().toDto()
+            val mutatedDto = action.toAttributeDtos().single()
             val mutatedRoles = mutatedDto.mapValue.getValue("roles").setValue
             val mutatedMinutes = mutatedDto.mapValue.getValue("scoredMinutes").setValue
             assertTrue(mutatedRoles.isNotEmpty(), "String set became empty at step $step")

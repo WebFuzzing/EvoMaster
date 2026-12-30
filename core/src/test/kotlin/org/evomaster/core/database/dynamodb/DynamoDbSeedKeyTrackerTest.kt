@@ -10,7 +10,7 @@ class DynamoDbSeedKeyTrackerTest {
     private fun action(value: String, localId: String? = null): DynamoDbAction =
         DynamoDbAction(
             "WorldCupPlayers",
-            listOf(DynamoDbAttributeGene("country", DynamoDbValueType.STRING, StringGene("country", value)))
+            listOf(StringGene("country", value))
         ).also { if (localId != null) it.setLocalId(localId) }
 
     @Test
@@ -30,7 +30,7 @@ class DynamoDbSeedKeyTrackerTest {
         val seedKey = "WorldCupPlayers|country:STRING=Argentina"
         tracker.record(a, seedKey)
 
-        (a.attributes.single().gene as StringGene).value = "Uruguay"
+        (a.genes.single() as StringGene).value = "Uruguay"
 
         assertEquals(
             setOf("WorldCupPlayers|country:STRING=Uruguay", seedKey),

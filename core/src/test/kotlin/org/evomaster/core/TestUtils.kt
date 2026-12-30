@@ -5,8 +5,6 @@ import org.evomaster.core.search.service.Randomness
 
 import org.evomaster.client.java.controller.api.dto.database.schema.DatabaseType
 import org.evomaster.core.database.dynamodb.DynamoDbAction
-import org.evomaster.core.database.dynamodb.DynamoDbAttributeGene
-import org.evomaster.core.database.dynamodb.DynamoDbValueType
 import org.evomaster.core.problem.api.param.Param
 import org.evomaster.core.database.sql.SqlAction
 import org.evomaster.core.database.sql.schema.Column
@@ -91,13 +89,7 @@ object TestUtils {
     fun generateFakeDynamoDbAction(tableName: String, attributeName: String, attributeValue: String): DynamoDbAction {
         return DynamoDbAction(
             tableName,
-            listOf(
-                DynamoDbAttributeGene(
-                    attributeName,
-                    DynamoDbValueType.STRING,
-                    StringGene(attributeName, attributeValue)
-                )
-            )
+            listOf(StringGene(attributeName, attributeValue))
         )
     }
 
