@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.evomaster.client.java.instrumentation.dynamodb.DynamoDbAttributeType;
 import org.evomaster.client.java.controller.dynamodb.DynamoDbComparisonType;
+import org.evomaster.client.java.controller.dynamodb.DynamoDbItem;
 import org.evomaster.client.java.controller.dynamodb.operations.AndOperation;
 import org.evomaster.client.java.controller.dynamodb.operations.BeginsWithOperation;
 import org.evomaster.client.java.controller.dynamodb.operations.BetweenOperation;
@@ -43,7 +44,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testInvalidEntryPointsAndUnsupportedOperations() {
-        Map<String, Object> player = this.item("shirt", "ten");
+        DynamoDbItem player = this.item("shirt", "ten");
         Assertions.assertTrue(this.calculator.computeExpression(null, player).isFalse());
         Assertions.assertTrue(this.calculator.computeExpression(new EqualsOperation<>("shirt", "ten"), null).isFalse());
         Assertions.assertThrows(IllegalArgumentException.class,
@@ -57,9 +58,10 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testApplySpecifiedNullTruthnessForComparison() {
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("empty", null);
-        player.put("age", 30L);
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("empty", null);
+        playerAttributes.put("age", 30L);
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
 
         for (DynamoDbComparisonType comparisonType : DynamoDbComparisonType.values()) {
             Truthness bothNull = this.calculator.computeExpression(comparisonType.toOperation("empty", null), player);
@@ -108,11 +110,12 @@ public class DynamoDbHeuristicsCalculatorTest {
     public void testUseTypeSpecificEqualityScoresForNonNumericScalars() {
         RecordingTaintHandler taintHandler = new RecordingTaintHandler();
         DynamoDbHeuristicsCalculator taintedCalculator = new DynamoDbHeuristicsCalculator(taintHandler);
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("country", "Argentina");
-        player.put("captain", true);
-        player.put("photo", new byte[] { 1, 2, 3 });
-        player.put("id", UUID.fromString("123e4567-e89b-12d3-a456-426614174000"));
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("country", "Argentina");
+        playerAttributes.put("captain", true);
+        playerAttributes.put("photo", new byte[] { 1, 2, 3 });
+        playerAttributes.put("id", UUID.fromString("123e4567-e89b-12d3-a456-426614174000"));
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
 
         Truthness equalCountry = taintedCalculator.computeExpression(new EqualsOperation<>("country", "Argentina"),
                 player);
@@ -205,7 +208,7 @@ public class DynamoDbHeuristicsCalculatorTest {
     public void testKeepStringOrderingFlatAndOnlyTaintEquality() {
         RecordingTaintHandler taintHandler = new RecordingTaintHandler();
         DynamoDbHeuristicsCalculator taintedCalculator = new DynamoDbHeuristicsCalculator(taintHandler);
-        Map<String, Object> player = this.item("country", "Argentina");
+        DynamoDbItem player = this.item("country", "Argentina");
         Truthness nearOrderingMiss = taintedCalculator
             .computeExpression(DynamoDbComparisonType.GREATER_THAN.toOperation("country", "Australia"), player);
         Truthness farOrderingMiss = taintedCalculator
@@ -221,12 +224,13 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testKeepDistanceBasedRankingForPrefixContainmentAndMissingFields() {
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("email", "alice@example.com");
-        player.put("shortName", "Al");
-        player.put("team", "Argentina");
-        player.put("skills", Arrays.asList("java", "aws"));
-        player.put("shirt", 10L);
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("email", "alice@example.com");
+        playerAttributes.put("shortName", "Al");
+        playerAttributes.put("team", "Argentina");
+        playerAttributes.put("skills", Arrays.asList("java", "aws"));
+        playerAttributes.put("shirt", 10L);
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
 
         Truthness exactPrefix = this.calculator.computeExpression(new BeginsWithOperation("email", "alice@"), player);
         Truthness nearPrefix = this.calculator.computeExpression(new BeginsWithOperation("email", "alicia@"), player);
@@ -261,7 +265,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testReturnCanonicalFalseForMissingNonExistencePredicatePaths() {
-        Map<String, Object> player = this.item("name", "Lionel Messi", "age", 36L);
+        DynamoDbItem player = this.item("name", "Lionel Messi", "age", 36L);
 
         for (QueryOperation operation : Arrays.asList(new EqualsOperation<>("missing", "Argentina"),
                 new GreaterThanOperation<>("missing", 30L), new BetweenOperation("missing", 30L, 40L),
@@ -288,7 +292,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testApplyComparisonRulesToBetweenAndSize() {
-        Map<String, Object> team = this.item("score", 50L, "players",
+        DynamoDbItem team = this.item("score", 50L, "players",
                 Arrays.asList("Lionel Messi", "Julian Alvarez", "Lautaro Martinez"), "unknownPlayers", null, "country",
                 "Brazil", "profile", Collections.singletonMap("coach", "Carlo Ancelotti"), "captain", true, "payload",
                 new byte[] { 1, 2, 3, 4 });
@@ -321,7 +325,7 @@ public class DynamoDbHeuristicsCalculatorTest {
     @Test
     public void testScaleTheBestCandidateForHCondition() {
         QueryOperation condition = new EqualsOperation<>("age", 30L);
-        Collection<Map<String, Object>> players = Arrays.asList(this.item("name", "Lionel Messi", "age", 36L),
+        Collection<DynamoDbItem> players = Arrays.asList(this.item("name", "Lionel Messi", "age", 36L),
                 this.item("name", "Jude Bellingham", "age", 29L), this.item("name", "Luka Modric", "age", 38L));
         Truthness bestRow = this.calculator.computeExpression(condition,
                 this.item("name", "Jude Bellingham", "age", 29L));
@@ -331,14 +335,14 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testSeparateKeyAccessFromFilteringAndOnlyFilterCandidates() {
-        Collection<Map<String, Object>> players = Arrays.asList(
+        Collection<DynamoDbItem> players = Arrays.asList(
                 this.item("name", "Kylian Mbappe", "country", "France", "goals", 9L),
                 this.item("name", "Antoine Griezmann", "country", "France", "goals", 8L),
                 this.item("name", "Vinicius Junior", "country", "Brazil", "goals", 100L));
         QueryOperation keyCondition = new EqualsOperation<>("country", "France");
         QueryOperation filterCondition = new GreaterThanOperation<>("goals", 10L);
         Truthness keyScore = this.calculator.computeCondition(keyCondition, players);
-        Collection<Map<String, Object>> frenchPlayers = Arrays.asList(
+        Collection<DynamoDbItem> frenchPlayers = Arrays.asList(
                 this.item("name", "Kylian Mbappe", "country", "France", "goals", 9L),
                 this.item("name", "Antoine Griezmann", "country", "France", "goals", 8L));
         Truthness filterScore = this.calculator.computeCondition(filterCondition, frenchPlayers);
@@ -350,7 +354,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testAggregateFalseTruthnessWhenKeyConditionHasNoCandidates() {
-        Collection<Map<String, Object>> players = Arrays.asList(
+        Collection<DynamoDbItem> players = Arrays.asList(
                 this.item("name", "Lionel Messi", "country", "Argentina", "goals", 13L),
                 this.item("name", "Kylian Mbappe", "country", "France", "goals", 9L));
         QueryOperation keyCondition = new EqualsOperation<>("country", "Spain");
@@ -364,7 +368,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testPreferFilterFailureOverKeyAccessFailure() {
-        Collection<Map<String, Object>> players = Arrays.asList(
+        Collection<DynamoDbItem> players = Arrays.asList(
                 this.item("name", "Kylian Mbappe", "country", "France", "goals", 9L),
                 this.item("name", "Antoine Griezmann", "country", "France", "goals", 8L),
                 this.item("name", "Vinicius Junior", "country", "Brazil", "goals", 12L));
@@ -383,7 +387,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testSpecificationKeyNotFoundExampleCalculation() {
-        List<Map<String, Object>> orders = this.getExampleOrders();
+        List<DynamoDbItem> orders = this.getExampleOrders();
         EqualsOperation<String> customerIdEquals = new EqualsOperation<>("customerId", "cust-125");
         GreaterThanEqualsOperation<String> orderDateAtOrAfter = new GreaterThanEqualsOperation<>("orderDate",
                 "2024-01-01");
@@ -425,7 +429,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testSpecificationFilterExampleCalculation() {
-        List<Map<String, Object>> orders = this.getExampleOrders();
+        List<DynamoDbItem> orders = this.getExampleOrders();
         EqualsOperation<String> customerIdEquals = new EqualsOperation<>("customerId", "cust-124");
         GreaterThanEqualsOperation<String> orderDateAtOrAfter = new GreaterThanEqualsOperation<>("orderDate",
                 "2024-01-01");
@@ -433,7 +437,7 @@ public class DynamoDbHeuristicsCalculatorTest {
         EqualsOperation<String> statusEquals = new EqualsOperation<>("status", "OPEN");
         LessThanOperation<Long> totalLessThan = new LessThanOperation<>("total", 90L);
         QueryOperation filterCondition = new AndOperation(Arrays.asList(statusEquals, totalLessThan));
-        List<Map<String, Object>> candidates = orders.subList(0, 2);
+        List<DynamoDbItem> candidates = orders.subList(0, 2);
 
         Truthness itemAKey = this.calculator.computeExpression(keyCondition, orders.get(0));
         Truthness itemBKey = this.calculator.computeExpression(keyCondition, orders.get(1));
@@ -484,7 +488,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testUseMaximumThenScaleForInCondition() {
-        Map<String, Object> player = this.item("shirt", 10L, "countries", Arrays.asList("Argentina", "France"));
+        DynamoDbItem player = this.item("shirt", 10L, "countries", Arrays.asList("Argentina", "France"));
         List<Long> candidates = Arrays.asList(9L, 40L);
         Truthness closest = this.calculator.computeExpression(new EqualsOperation<>("shirt", 9L), player);
         Truthness expected = TruthnessUtils.buildScaledTruthness(0.1, closest.getOfTrue());
@@ -500,9 +504,10 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testUseSpecifiedTypeClosenessCategories() {
-        Map<String, Object> player = new LinkedHashMap<>();
-        player.put("country", "Argentina");
-        player.put("clubs", new LinkedHashSet<>(Arrays.asList("Barcelona", "Inter Miami")));
+        Map<String, Object> playerAttributes = new LinkedHashMap<>();
+        playerAttributes.put("country", "Argentina");
+        playerAttributes.put("clubs", new LinkedHashSet<>(Arrays.asList("Barcelona", "Inter Miami")));
+        DynamoDbItem player = new DynamoDbItem(playerAttributes);
 
         Truthness scalarToSet = this.calculator
             .computeExpression(new TypeOperation("country", DynamoDbAttributeType.STRING_SET), player);
@@ -525,7 +530,7 @@ public class DynamoDbHeuristicsCalculatorTest {
         Map<String, Object> profile = new LinkedHashMap<>();
         profile.put("country", "Argentina");
         profile.put("clubs", Arrays.asList("Barcelona", "Inter Miami"));
-        Map<String, Object> player = this.item("name", "Lionel Messi", "profile", profile);
+        DynamoDbItem player = this.item("name", "Lionel Messi", "profile", profile);
 
         Truthness exact = this.calculator.computeExpression(new ExistsOperation("profile.country", true), player);
         Truthness nearMiss = this.calculator.computeExpression(new ExistsOperation("profile.countri", true), player);
@@ -536,7 +541,7 @@ public class DynamoDbHeuristicsCalculatorTest {
             .computeExpression(new ExistsOperation("statistics.assists", false), player);
         Truthness nullPath = this.calculator.computeExpression(new ExistsOperation(null, true), player);
         Truthness emptyItem = this.calculator.computeExpression(new ExistsOperation("country", true),
-                Collections.emptyMap());
+                DynamoDbItem.empty());
         Assertions.assertTrue(exact.isTrue());
         Assertions.assertTrue(nearMiss.isFalse());
         Assertions.assertTrue(farMiss.isFalse());
@@ -550,7 +555,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testAggregateCollectionContainsUsingElementTruthness() {
-        Map<String, Object> player = this.item("clubs",
+        DynamoDbItem player = this.item("clubs",
                 Arrays.asList("Barcelona", "Paris Saint-Germain", "Inter Miami"));
         Truthness barcelona = this.calculator.computeExpression(new EqualsOperation<>("club", "Bayern Munich"),
                 this.item("club", "Barcelona"));
@@ -565,7 +570,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testCompareComparableAndUnsupportedRuntimeValues() {
-        Map<String, Object> player = this.item("birthday", new Date(2000L), "player", new Player("Lionel Messi"));
+        DynamoDbItem player = this.item("birthday", new Date(2000L), "player", new Player("Lionel Messi"));
         Truthness comparableOrdering = this.calculator
             .computeExpression(new GreaterThanOperation<>("birthday", new Date(1000L)), player);
         Truthness unsupportedOrdering = this.calculator
@@ -579,7 +584,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testInvertNestedLogicalConditions() {
-        Map<String, Object> player = this.item("age", 30L, "city", "Rome");
+        DynamoDbItem player = this.item("age", 30L, "city", "Rome");
         Truthness notAnd = this.calculator.computeExpression(
                 new NotOperation(new AndOperation(
                         Arrays.asList(new EqualsOperation<>("city", "Rome"), new GreaterThanOperation<>("age", 40L)))),
@@ -597,7 +602,7 @@ public class DynamoDbHeuristicsCalculatorTest {
 
     @Test
     public void testKeepGradientForSingleNonMatchingItem() {
-        Map<String, Object> player = this.item("name", "Kylian Mbappe", "age", 25L);
+        DynamoDbItem player = this.item("name", "Kylian Mbappe", "age", 25L);
         Truthness nearMiss = this.calculator.computeExpression(new EqualsOperation<>("age", 26L), player);
         Truthness farMiss = this.calculator.computeExpression(new EqualsOperation<>("age", 40L), player);
         Truthness midMiss = this.calculator.computeExpression(new EqualsOperation<>("age", 30L), player);
@@ -648,7 +653,7 @@ public class DynamoDbHeuristicsCalculatorTest {
         return TruthnessUtils.buildScaledTruthness(0.15000000000000002, unscaled.getOfTrue());
     }
 
-    private List<Map<String, Object>> getExampleOrders() {
+    private List<DynamoDbItem> getExampleOrders() {
         return Arrays.asList(
                 this.item("customerId", "cust-124", "orderDate", "2024-01-10", "status", "OPEN", "total", 95L),
                 this.item("customerId", "cust-124", "orderDate", "2024-01-12", "status", "CLOSED", "total", 105L),
@@ -665,14 +670,14 @@ public class DynamoDbHeuristicsCalculatorTest {
                 Arrays.asList(new EqualsOperation<>("status", "OPEN"), new LessThanOperation<>("total", 100L)));
     }
 
-    private Map<String, Object> item(Object... keysAndValues) {
+    private DynamoDbItem item(Object... keysAndValues) {
         Map<String, Object> item = new LinkedHashMap<>();
 
         for (int i = 0; i < keysAndValues.length; i += 2) {
             item.put((String) keysAndValues[i], keysAndValues[i + 1]);
         }
 
-        return item;
+        return new DynamoDbItem(item);
     }
 
     private static class Player {
