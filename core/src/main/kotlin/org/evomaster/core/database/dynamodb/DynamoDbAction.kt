@@ -17,6 +17,7 @@ import org.evomaster.core.search.gene.numeric.BigDecimalGene
 import org.evomaster.core.search.gene.placeholder.ImmutableDataHolderGene
 import org.evomaster.core.search.gene.string.StringGene
 import org.evomaster.core.search.gene.wrapper.ChoiceGene
+import org.evomaster.core.search.gene.wrapper.NullableGene
 import java.math.BigDecimal
 import java.util.TreeSet
 
@@ -24,7 +25,7 @@ import java.util.TreeSet
  * A typed attribute gene belonging to a DynamoDB item.
  *
  * @property attributeName name of the DynamoDB item attribute
- * @property type native DynamoDB attribute type
+ * @property type native DynamoDB type of the seed attribute. A null seed can evolve into a scalar.
  * @property gene evolvable value for the attribute
  */
 data class DynamoDbAttributeGene(
@@ -39,7 +40,7 @@ data class DynamoDbAttributeGene(
         DynamoDbValueType.STRING -> geneToPlainString(gene)
         DynamoDbValueType.NUMBER -> geneToPlainNumber(gene)
         DynamoDbValueType.BOOLEAN -> geneToPlainBoolean(gene)
-        DynamoDbValueType.NULL -> null
+        DynamoDbValueType.NULL -> (gene as? NullableGene)?.let(::geneToPlainValue)
         DynamoDbValueType.MAP, DynamoDbValueType.LIST -> geneToPlainValue(gene)
         DynamoDbValueType.STRING_SET -> geneToPlainSet(gene, ::geneToPlainString)
         DynamoDbValueType.NUMBER_SET -> geneToPlainSet(gene, ::geneToPlainNumber)
@@ -68,7 +69,7 @@ data class DynamoDbAttributeGene(
             (gene as? BooleanGene)?.value?.toString()
                 ?: gene.getValueAsRawString()
         )
-        DynamoDbValueType.NULL -> DynamoDbDtoUtils.fromPlainValue(attributeName, null)
+        DynamoDbValueType.NULL,
         DynamoDbValueType.MAP,
         DynamoDbValueType.LIST,
         DynamoDbValueType.STRING_SET,
@@ -120,6 +121,7 @@ data class DynamoDbAttributeGene(
                 gene.getViewOfElements().map { geneToPlainValue(it) }
             }
             is HeterogeneousListGene -> gene.elements.map { geneToPlainValue(it) }
+            is NullableGene -> if (gene.isActive) geneToPlainValue(gene.gene) else null
             is ChoiceGene<*> -> geneToPlainValue(gene.activeGene())
             is ImmutableDataHolderGene -> when (gene.value) {
                 "null" -> null
