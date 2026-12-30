@@ -70,6 +70,11 @@ open class ArazzoBranchesRest {
 
     @PostMapping(path = ["/store/order"], consumes = [MediaType.APPLICATION_JSON_VALUE])
     open fun placeOrder(@RequestBody order: OrderDto): ResponseEntity<OrderDto> {
+        // own target for findByTags -> findByStatus -> placeOrder, else the shorter findByStatus -> placeOrder replaces it in the archive
+        if (executeFindPetsByTags && executeFindPetsByStatus) {
+            return ResponseEntity.ok(order.copy(id = 2))
+        }
+
         // Arazzo branches may reach placeOrder after findByTags only (goto / skip coupons).
         if (executeGetPetCoupons || executeFindPetsByStatus || executeFindPetsByTags) {
             return ResponseEntity.ok(order.copy(id = 1))
