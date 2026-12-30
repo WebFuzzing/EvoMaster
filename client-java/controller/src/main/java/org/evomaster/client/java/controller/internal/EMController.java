@@ -868,8 +868,15 @@ public class EMController {
 
                 AsyncApiReplyDto replyDto = new AsyncApiReplyDto();
                 replyDto.index = index;
+                boolean wasDriver = ExecutionTracer.isExecutingDriverAction();
 
                 try {
+                    /*
+                        So that the driver's own broker client calls are not recorded as the SUT's,
+                        when the driver's classes are instrumented. Only this thread: the SUT's
+                        threads keep consuming meanwhile.
+                     */
+                    ExecutionTracer.setExecutingDriverAction(true);
                     sutController.executeAsyncApiAction(dto.asyncApiCall, replyDto);
                 } catch (Exception e) {
                     /*
@@ -882,6 +889,8 @@ public class EMController {
                     replyDto.published = false;
                     replyDto.errorMessage = msg;
                     return Response.status(500).entity(WrappedResponseDto.withData(replyDto)).build();
+                } finally {
+                    ExecutionTracer.setExecutingDriverAction(wasDriver);
                 }
 
                 if (!Boolean.TRUE.equals(replyDto.published)) {

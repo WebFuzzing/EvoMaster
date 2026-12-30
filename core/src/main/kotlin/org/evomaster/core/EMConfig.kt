@@ -2446,6 +2446,14 @@ class EMConfig {
     @Experimental
     var instrumentMR_REDIS = false
 
+    @Cfg("Execute instrumentation for method replace with category KAFKA." +
+            " It records the messages the SUT consumes from Kafka." +
+            " AsyncAPI uses these observations only in white-box mode." +
+            " Note: this applies only for languages in which instrumentation is applied at runtime, like Java/Kotlin" +
+            " on the JVM.")
+    @Experimental
+    var instrumentMR_KAFKA = false
+
     @Cfg("Enable to expand the genotype of REST individuals based on runtime information missing from Swagger")
     var expandRestIndividuals = true
 
@@ -3762,6 +3770,7 @@ class EMConfig {
         if (instrumentMR_REDIS) categories.add(ReplacementCategory.REDIS.toString())
         if (instrumentMR_NEO4J) categories.add(ReplacementCategory.NEO4J.toString())
         if (instrumentMR_DYNAMODB) categories.add(ReplacementCategory.DYNAMODB.toString())
+        if (instrumentMR_KAFKA) categories.add(ReplacementCategory.KAFKA.toString())
         return categories.joinToString(",")
     }
 

@@ -1,6 +1,7 @@
 package org.evomaster.core
 
 import org.evomaster.client.java.controller.api.ControllerConstants
+import org.evomaster.client.java.instrumentation.shared.ReplacementCategory
 import org.evomaster.core.EMConfig.AIResponseClassifierModel
 import org.evomaster.core.config.ConfigProblemException
 import org.evomaster.core.output.OutputFormat
@@ -947,6 +948,19 @@ internal class EMConfigTest{
         val defaults = parse("--problemType", "ASYNCAPI")
         assertEquals(0, defaults.asyncApiSettleMs)
         assertEquals(EMConfig.AsyncApiCompletion.FIXED, defaults.asyncApiCompletion)
+    }
+
+    @Test
+    fun testTheKafkaReplacementsAreOnlyAskedForWhenTurnedOn(){
+
+        val defaults = EMConfig()
+        assertFalse(defaults.instrumentMR_KAFKA)
+        assertFalse(defaults.methodReplacementCategories().split(",").contains(ReplacementCategory.KAFKA.name),
+            defaults.methodReplacementCategories())
+
+        val kafka = EMConfig().apply { updateProperties(EMConfig.getOptionParser().parse("--instrumentMR_KAFKA", "true")) }
+        assertTrue(kafka.methodReplacementCategories().split(",").contains(ReplacementCategory.KAFKA.name),
+            kafka.methodReplacementCategories())
     }
 
     @Test
