@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,6 +38,32 @@ class KafkaControllerTest {
         public String getPackagePrefixesToCover() {
             return "com.foo.";
         }
+    }
+
+    @Test
+    void testTopicCreationAllowsSlowBrokerStartup() {
+        CompletableFuture<Void> creation = new CompletableFuture<Void>() {
+            @Override
+            public Void get(long timeout, TimeUnit unit) throws TimeoutException {
+                assertEquals(60, unit.toSeconds(timeout));
+                throw new TimeoutException();
+            }
+        };
+        RuntimeException failure = assertThrows(RuntimeException.class,
+                () -> KafkaController.awaitTopicCreation(creation, List.of("orders")));
+        assertInstanceOf(TimeoutException.class, failure.getCause());
+        assertTrue(failure.getMessage().contains("orders"));
+        assertTrue(failure.getMessage().contains("60 seconds"));
+    }
+
+    @Test
+    void testTopicCreationReportsBrokerFailure() {
+        IllegalStateException cause = new IllegalStateException("broker unavailable");
+        RuntimeException failure = assertThrows(RuntimeException.class,
+                () -> KafkaController.awaitTopicCreation(CompletableFuture.failedFuture(cause), List.of("orders")));
+        assertSame(cause, failure.getCause());
+        assertTrue(failure.getMessage().contains("orders"));
+        assertTrue(failure.getMessage().contains(cause.getMessage()));
     }
 
     @Test

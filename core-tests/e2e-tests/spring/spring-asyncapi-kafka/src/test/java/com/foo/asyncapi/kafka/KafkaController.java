@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
@@ -62,6 +63,9 @@ public abstract class KafkaController extends EmbeddedSutController {
     protected static final String CORRELATION_HEADER = "correlationId";
 
     private static final long DEFAULT_REPLY_TIMEOUT_MS = 5_000;
+
+    // The container can log RUNNING while the admin client still needs to discover the controller.
+    private static final long TOPIC_CREATION_TIMEOUT_SECONDS = 60;
 
     private static final long PUBLISH_TIMEOUT_SECONDS = 10;
 
@@ -216,20 +220,31 @@ public abstract class KafkaController extends EmbeddedSutController {
 
     private void createTopics() {
 
-        try (AdminClient admin = createAdminClient()) {
-            List<NewTopic> topics = getTopics().stream()
+        List<String> names = getTopics();
+        AdminClient admin = createAdminClient();
+        try {
+            List<NewTopic> topics = names.stream()
                     .map(name -> new NewTopic(name, 1, (short) 1))
                     .collect(Collectors.toList());
-            admin.createTopics(topics).all().get(PUBLISH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            awaitTopicCreation(admin.createTopics(topics).all(), names);
+        } finally {
+            quietly(() -> admin.close(CLOSE_TIMEOUT));
+        }
+    }
+
+    static void awaitTopicCreation(Future<Void> creation, List<String> names) {
+        try {
+            creation.get(TOPIC_CREATION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (ExecutionException e) {
             if (!(e.getCause() instanceof TopicExistsException)) {
-                throw new RuntimeException("Could not create the topics", e);
+                throw new RuntimeException("Could not create Kafka topics " + names + ": " + e.getCause(), e.getCause());
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new RuntimeException("Interrupted while creating the topics", e);
+            throw new RuntimeException("Interrupted while creating Kafka topics " + names, e);
         } catch (TimeoutException e) {
-            throw new RuntimeException("Could not create the topics", e);
+            throw new RuntimeException("Timed out after " + TOPIC_CREATION_TIMEOUT_SECONDS
+                    + " seconds creating Kafka topics " + names, e);
         }
     }
 
