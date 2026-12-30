@@ -45,7 +45,7 @@ class TupleGene(
         }
     },
     isFixed = true,
-    template = null
+    templates = emptyList()
 ) {
 
     companion object {

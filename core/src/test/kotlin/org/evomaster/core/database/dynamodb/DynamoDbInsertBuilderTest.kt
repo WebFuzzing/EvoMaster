@@ -225,6 +225,10 @@ class DynamoDbInsertBuilderTest {
         assertFalse(tagsGene.isFixed)
         assertEquals(2, tagsGene.elements.size)
         assertEquals(2, tagsGene.minSize)
+        assertEquals(
+            listOf(StringGene::class, BigDecimalGene::class, BooleanGene::class),
+            tagsGene.templates.map { it::class }
+        )
 
         val rolesGene = rootGene.fixedFields.first { it.name == "roles" } as ProtectedUniqueArrayGene<*>
         assertTrue(rolesGene.template is StringGene)
@@ -240,6 +244,10 @@ class DynamoDbInsertBuilderTest {
         assertFalse(emptyListGene.isFixed)
         assertTrue(emptyListGene.elements.isEmpty())
         assertTrue(emptyListGene.isMutable())
+        assertEquals(
+            listOf(StringGene::class, BigDecimalGene::class, BooleanGene::class),
+            emptyListGene.templates.map { it::class }
+        )
 
         val nullGene = rootGene.fixedFields.first { it.name == "nothing" } as NullableGene
         assertFalse(nullGene.isActive)
@@ -584,6 +592,14 @@ class DynamoDbInsertBuilderTest {
             val previous = rootGene.copy()
             rootGene.standardMutation(rand, apc, mwc)
             assertTrue(rootGene.isLocallyValid(), "Invalid gene at step $step")
+            val objRoot = rootGene as ObjectGene
+            val emptyBadges = objRoot.fixedFields.first { it.name == "emptyBadges" } as HeterogeneousListGene
+            val matchTimeline = objRoot.fixedFields.first { it.name == "matchTimeline" } as HeterogeneousListGene
+            assertTrue(
+                emptyBadges.elements.none { it is ChoiceGene<*> } &&
+                    matchTimeline.elements.drop(5).none { it is ChoiceGene<*> },
+                "Appended list elements should be flat scalar genes, not ChoiceGene wrappers at step $step"
+            )
             val ctx = MutatedGeneWithContext(
                 current = rootGene,
                 actionName = action.getName(),
